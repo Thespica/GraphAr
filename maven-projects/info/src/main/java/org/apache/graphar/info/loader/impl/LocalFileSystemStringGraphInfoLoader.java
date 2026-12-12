@@ -19,9 +19,10 @@
 
 package org.apache.graphar.info.loader.impl;
 
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.graphar.info.loader.StringGraphInfoLoader;
 
 public class LocalFileSystemStringGraphInfoLoader extends StringGraphInfoLoader {
@@ -31,11 +32,7 @@ public class LocalFileSystemStringGraphInfoLoader extends StringGraphInfoLoader 
             throw new IllegalArgumentException(
                     "Only file:// scheme is supported in Local File System");
         }
-        String path = uri.getPath();
-        try (FileInputStream fis = new FileInputStream(path)) {
-            byte[] data = new byte[fis.available()];
-            fis.read(data);
-            return new String(data);
-        }
+        Path path = uri.getScheme() == null ? Path.of(uri.getPath()) : Path.of(uri);
+        return Files.readString(path);
     }
 }

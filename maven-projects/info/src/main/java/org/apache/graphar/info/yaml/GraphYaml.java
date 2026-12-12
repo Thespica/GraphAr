@@ -40,17 +40,20 @@ public class GraphYaml {
     private List<String> labels;
     private List<ExtraInfoYaml> extra_info;
     private String version;
-    private static final DumperOptions dumperOption;
-    private static Representer representer;
 
-    static {
-        dumperOption = new DumperOptions();
+    public static DumperOptions getDumperOptions() {
+        DumperOptions dumperOption = new DumperOptions();
         dumperOption.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
         dumperOption.setIndent(4);
         dumperOption.setIndicatorIndent(2);
         dumperOption.setPrettyFlow(true);
-        representer =
-                new Representer(dumperOption) {
+        return dumperOption;
+    }
+
+    /** SnakeYAML retains object identity and traversal state while representing each document. */
+    public static Representer getRepresenter() {
+        Representer representer =
+                new Representer(getDumperOptions()) {
                     @Override
                     protected NodeTuple representJavaBeanProperty(
                             Object javaBean,
@@ -70,6 +73,7 @@ public class GraphYaml {
         representer.addClassTag(ExtraInfoYaml.class, Tag.MAP);
         representer.addClassTag(VertexYaml.class, Tag.MAP);
         representer.addClassTag(EdgeYaml.class, Tag.MAP);
+        return representer;
     }
 
     public GraphYaml() {
@@ -131,14 +135,6 @@ public class GraphYaml {
                         .map(GraphInfo::getVersion)
                         .map(VersionInfo::toString)
                         .orElse(null);
-    }
-
-    public static DumperOptions getDumperOptions() {
-        return dumperOption;
-    }
-
-    public static Representer getRepresenter() {
-        return representer;
     }
 
     public String getName() {

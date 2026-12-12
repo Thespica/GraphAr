@@ -84,7 +84,27 @@ public class ParquetPhysicalWriterModeTest {
         }
     }
 
+    @Test
+    public void cursorIsClosedOnlyByTheCaller() throws Exception {
+        Path file = Files.createTempFile("graphar-cursor-", ".parquet");
+        int[] closes = {0};
+        try {
+            try (BatchCursor input = batch(42L, () -> closes[0]++)) {
+                new ParquetPhysicalWriter(new LocalStorage())
+                        .write(new WriteRequest(file.toUri(), SCHEMA, WriteMode.OVERWRITE), input);
+                assertEquals(0, closes[0]);
+            }
+            assertEquals(1, closes[0]);
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     private static BatchCursor batch(long id) {
+        return batch(id, () -> {});
+    }
+
+    private static BatchCursor batch(long id, Runnable onClose) {
         return new BatchCursor() {
             private boolean available = true;
 
@@ -101,7 +121,9 @@ public class ParquetPhysicalWriterModeTest {
             }
 
             @Override
-            public void close() {}
+            public void close() {
+                onClose.run();
+            }
         };
     }
 

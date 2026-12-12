@@ -18,33 +18,72 @@
  */
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URI;
 import java.nio.file.Path;
-import org.apache.graphar.info.loader.impl.LocalFileSystemStringGraphInfoLoader;
+import java.util.List;
+import java.util.Map;
 import org.apache.graphar.io.parquet.ParquetPhysicalReader;
+import org.apache.graphar.io.parquet.ParquetPhysicalWriter;
 import org.apache.graphar.reader.EdgeCursor;
 import org.apache.graphar.reader.GraphReader;
+import org.apache.graphar.reader.VertexCursor;
 import org.apache.graphar.storage.local.LocalStorage;
 import org.apache.graphar.validator.DatasetValidator;
 import org.apache.graphar.validator.ValidationReport;
+import org.apache.graphar.writer.EdgeRecord;
 import org.apache.graphar.writer.GraphWriter;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 /** Uses only resolved artifacts. Optional input is a graph reserialized by the C++ library. */
 public class InstalledSdkTest {
+    @Rule public final TemporaryFolder directory = new TemporaryFolder();
+    private final LocalStorage storage = new LocalStorage();
+    private final ParquetPhysicalReader reader = new ParquetPhysicalReader(storage);
+
+    private GraphReader openSample() throws Exception {
+        URI uri = Path.of(System.getProperty("graphar.interop.input",
+                "../../testing/ldbc_sample/parquet/ldbc_sample.graph.yml")).toUri();
+        return GraphReader.open(uri, storage, reader);
+    }
+
+    @Test
+    public void writesAndReopensFromInstalledArtifacts() throws Exception {
+        GraphWriter writer = new GraphWriter(openSample().graphInfo(),
+                directory.getRoot().toURI(), storage, new ParquetPhysicalWriter(storage));
+        writer.writeVertices("person", List.of(
+                Map.of("id", 933L, "firstName", "Mahinda"),
+                Map.of("id", 934L, "firstName", "Lin")));
+        writer.writeEdges("person", "knows", "person",
+                List.of(new EdgeRecord(0, 1, Map.of("creationDate", "2025-01-01"))),
+                GraphWriter.EdgeOrder.SORT_IN_MEMORY);
+        URI output = writer.finish().graphUri();
+        ValidationReport report = new DatasetValidator(storage, reader).validate(output);
+        assertTrue(report.issues().toString(), report.isValid());
+        GraphReader copy = GraphReader.open(output, storage, reader);
+        try (VertexCursor vertices = copy.scanVertices("person", List.of("firstName"))) {
+            assertEquals(2L, vertices.vertexCount());
+            assertTrue(vertices.next());
+            assertEquals(0L, vertices.id());
+            assertEquals(Map.of("firstName", "Mahinda"), vertices.properties());
+        }
+        try (EdgeCursor edges = copy.edge("person", "knows", "person").neighbors(0)) {
+            assertTrue(edges.next());
+            assertEquals(1L, edges.edge().destination());
+            assertFalse(edges.next());
+        }
+    }
+
     @Test
     public void readsLdbcWithoutFastFfiOrSpark() throws Exception {
         assertThrows(ClassNotFoundException.class, () -> Class.forName("com.alibaba.fastffi.FFI"));
         assertThrows(ClassNotFoundException.class, () -> Class.forName("org.apache.spark.SparkContext"));
-        assertEquals("GraphWriter", GraphWriter.class.getSimpleName());
-        URI uri = Path.of(System.getProperty("graphar.interop.input",
-                "../../testing/ldbc_sample/parquet/ldbc_sample.graph.yml")).toUri();
-        LocalStorage storage = new LocalStorage();
-        ParquetPhysicalReader reader = new ParquetPhysicalReader(storage);
-        GraphReader graph = GraphReader.open(uri, new LocalFileSystemStringGraphInfoLoader(), storage, reader);
+        GraphReader graph = openSample();
         ValidationReport report = new DatasetValidator(storage, reader)
                 .validate(graph.graphInfo(), graph.graphInfo().getBaseUri());
         assertTrue(report.issues().toString(), report.isValid());

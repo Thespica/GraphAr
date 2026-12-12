@@ -38,25 +38,31 @@ public abstract class ReaderGraphInfoLoader extends BaseGraphInfoLoader {
 
     @Override
     public GraphInfo loadGraphInfo(URI graphYamlUri) throws IOException {
-        Reader yaml = readYaml(graphYamlUri);
-        Yaml GraphYamlLoader = new Yaml(new Constructor(GraphYaml.class, new LoaderOptions()));
-        GraphYaml graphYaml = GraphYamlLoader.load(yaml);
+        GraphYaml graphYaml;
+        try (Reader yaml = readYaml(graphYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(GraphYaml.class, new LoaderOptions()));
+            graphYaml = loader.load(yaml);
+        }
         return buildGraphInfoFromGraphYaml(graphYamlUri, graphYaml);
     }
 
     @Override
     public VertexInfo loadVertexInfo(URI vertexYamlUri) throws IOException {
-        Reader yaml = readYaml(vertexYamlUri);
-        Yaml vertexYamlLoader = new Yaml(new Constructor(VertexYaml.class, new LoaderOptions()));
-        VertexYaml vertexYaml = vertexYamlLoader.load(yaml);
+        VertexYaml vertexYaml;
+        try (Reader yaml = readYaml(vertexYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(VertexYaml.class, new LoaderOptions()));
+            vertexYaml = loader.load(yaml);
+        }
         return buildVertexInfoFromVertexYaml(vertexYaml);
     }
 
     @Override
     public EdgeInfo loadEdgeInfo(URI edgeYamlUri) throws IOException {
-        Reader yaml = readYaml(edgeYamlUri);
-        Yaml edgeYamlLoader = new Yaml(new Constructor(EdgeYaml.class, new LoaderOptions()));
-        EdgeYaml edgeYaml = edgeYamlLoader.load(yaml);
+        EdgeYaml edgeYaml;
+        try (Reader yaml = readYaml(edgeYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(EdgeYaml.class, new LoaderOptions()));
+            edgeYaml = loader.load(yaml);
+        }
         return buildEdgeInfoFromEdgeYaml(edgeYaml);
     }
 }

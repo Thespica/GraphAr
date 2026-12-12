@@ -37,27 +37,32 @@ public abstract class StreamGraphInfoLoader extends BaseGraphInfoLoader {
     public abstract InputStream readYaml(URI uri) throws IOException;
 
     @Override
-    public GraphInfo loadGraphInfo(URI graphYamluri) throws IOException {
-        // load graph itself
-        InputStream yaml = readYaml(graphYamluri);
-        Yaml GraphYamlLoader = new Yaml(new Constructor(GraphYaml.class, new LoaderOptions()));
-        GraphYaml graphYaml = GraphYamlLoader.load(yaml);
-        return buildGraphInfoFromGraphYaml(graphYamluri, graphYaml);
+    public GraphInfo loadGraphInfo(URI graphYamlUri) throws IOException {
+        GraphYaml graphYaml;
+        try (InputStream yaml = readYaml(graphYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(GraphYaml.class, new LoaderOptions()));
+            graphYaml = loader.load(yaml);
+        }
+        return buildGraphInfoFromGraphYaml(graphYamlUri, graphYaml);
     }
 
     @Override
     public VertexInfo loadVertexInfo(URI vertexYamlUri) throws IOException {
-        InputStream yaml = readYaml(vertexYamlUri);
-        Yaml vertexYamlLoader = new Yaml(new Constructor(VertexYaml.class, new LoaderOptions()));
-        VertexYaml vertexYaml = vertexYamlLoader.load(yaml);
+        VertexYaml vertexYaml;
+        try (InputStream yaml = readYaml(vertexYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(VertexYaml.class, new LoaderOptions()));
+            vertexYaml = loader.load(yaml);
+        }
         return buildVertexInfoFromVertexYaml(vertexYaml);
     }
 
     @Override
     public EdgeInfo loadEdgeInfo(URI edgeYamlUri) throws IOException {
-        InputStream yaml = readYaml(edgeYamlUri);
-        Yaml edgeYamlLoader = new Yaml(new Constructor(EdgeYaml.class, new LoaderOptions()));
-        EdgeYaml edgeYaml = edgeYamlLoader.load(yaml);
+        EdgeYaml edgeYaml;
+        try (InputStream yaml = readYaml(edgeYamlUri)) {
+            Yaml loader = new Yaml(new Constructor(EdgeYaml.class, new LoaderOptions()));
+            edgeYaml = loader.load(yaml);
+        }
         return buildEdgeInfoFromEdgeYaml(edgeYaml);
     }
 }

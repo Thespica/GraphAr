@@ -15,7 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""Use the GraphAr C++ bindings as an independent check of Java Parquet output."""
+"""Check GraphAr metadata and Java Parquet output against the C++ bindings."""
 
 from collections import Counter
 from pathlib import Path
@@ -65,6 +65,47 @@ def maven(pom, *args):
     )
 
 
+def check_metadata(graph):
+    assert graph.is_validated()
+    assert graph.get_name() == "metadata"
+    assert graph.get_labels() == ["customer", "supplier"]
+    assert graph.get_extra_info() == {"source": "fixture"}
+    vertex = graph.get_vertex_info("person")
+    assert vertex.get_labels() == graph.get_labels()
+    assert vertex.get_chunk_size() == 100
+    assert vertex.is_primary_key("id") and not vertex.is_nullable_key("id")
+    assert not vertex.is_nullable_key("score")
+    assert vertex.is_nullable_key("tags")
+    assert vertex.get_property_type("tags").to_type_name() == "list<string>"
+    assert [g.get_file_type().name for g in vertex.get_property_groups()] == [
+        "CSV", "PARQUET", "ORC"
+    ]
+
+
+def verify_metadata(work):
+    fixture = ROOT / "maven-projects/info/src/test/resources/compatibility/metadata.graph.yml"
+    first = GraphInfo.load(str(fixture))
+    check_metadata(first)
+    for index in range(2):
+        native = work / f"native-metadata-{index}"
+        native.mkdir()
+        source = native / "metadata.graph.yml"
+        source.write_text(first.dump(), encoding="utf-8")
+        (native / "person.vertex.yaml").write_text(
+            first.get_vertex_info("person").dump(), encoding="utf-8"
+        )
+        output = work / f"java-metadata-{index}" / source.name
+        maven(
+            "maven-projects/pom.xml",
+            "-pl", "info",
+            "-Dtest=MetadataCompatibilityTest",
+            f"-Dgraphar.metadata.input={source}",
+            f"-Dgraphar.metadata.output={output}",
+        )
+        first = GraphInfo.load(str(output))
+        check_metadata(first)
+
+
 def verify(work):
     original = GraphInfo.load(str(ROOT / "testing/ldbc_sample/parquet" / GRAPH))
     source = dump_metadata(original, work / "native")
@@ -94,4 +135,5 @@ def verify(work):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
+        verify_metadata(Path(tmp))
         verify(Path(tmp))

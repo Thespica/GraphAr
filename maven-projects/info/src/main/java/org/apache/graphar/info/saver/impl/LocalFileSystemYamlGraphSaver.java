@@ -22,7 +22,6 @@ package org.apache.graphar.info.saver.impl;
 import java.io.IOException;
 import java.io.Writer;
 import java.net.URI;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -31,7 +30,9 @@ import org.apache.graphar.info.saver.BaseGraphInfoSaver;
 public class LocalFileSystemYamlGraphSaver extends BaseGraphInfoSaver {
 
     public Writer writeYaml(URI uri) throws IOException {
-        Path outputPath = FileSystems.getDefault().getPath(uri.toString());
+        if (uri.getScheme() != null && !"file".equals(uri.getScheme()))
+            throw new IllegalArgumentException("Only file paths and file URIs are supported");
+        Path outputPath = uri.getScheme() == null ? Path.of(uri.getPath()) : Path.of(uri);
         Path parentDir = outputPath.getParent();
         if (parentDir != null) {
             Files.createDirectories(parentDir);

@@ -22,6 +22,7 @@ package org.apache.graphar.info;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.apache.graphar.info.yaml.GraphYaml;
 import org.junit.Assert;
 import org.junit.Test;
@@ -30,6 +31,24 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.Constructor;
 
 public class GraphInfoMetadataTest {
+
+    @Test
+    public void concurrentDumpsKeepIndependentState() {
+        GraphInfo schema =
+                new GraphInfo(
+                        "parallel",
+                        List.of(),
+                        List.of(),
+                        "",
+                        "gar/v1",
+                        List.of("one", "two"),
+                        Map.of("source", "parallel"));
+        String expected = schema.dump();
+        Assert.assertNotSame(GraphYaml.getRepresenter(), GraphYaml.getRepresenter());
+        IntStream.range(0, 100)
+                .parallel()
+                .forEach(i -> Assert.assertEquals(expected, schema.dump()));
+    }
 
     @Test
     public void testLabelsAndExtraInfoRoundTrip() {

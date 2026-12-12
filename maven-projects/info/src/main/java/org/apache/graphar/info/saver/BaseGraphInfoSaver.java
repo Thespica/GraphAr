@@ -36,9 +36,9 @@ public abstract class BaseGraphInfoSaver implements GraphInfoSaver {
         if (graphInfoUri.getPath().endsWith("/")) {
             graphInfoUri = URI.create(graphInfoUri.toString() + graphInfo.getName() + ".graph.yml");
         }
-        Writer writer = writeYaml(graphInfoUri);
-        graphInfo.dump(graphInfoUri, writer);
-        writer.close();
+        try (Writer writer = writeYaml(graphInfoUri)) {
+            graphInfo.dump(graphInfoUri, writer);
+        }
 
         for (VertexInfo vertexInfo : graphInfo.getVertexInfos()) {
             URI saveUri = graphInfoUri.resolve(graphInfo.getStoreUri(vertexInfo));
@@ -57,9 +57,9 @@ public abstract class BaseGraphInfoSaver implements GraphInfoSaver {
             vertexInfoUri =
                     URI.create(vertexInfoUri.toString() + vertexInfo.getType() + ".vertex.yml");
         }
-        Writer vertexWriter = writeYaml(vertexInfoUri);
-        vertexInfo.dump(vertexWriter);
-        vertexWriter.close();
+        try (Writer writer = writeYaml(vertexInfoUri)) {
+            vertexInfo.dump(writer);
+        }
     }
 
     @Override
@@ -68,8 +68,8 @@ public abstract class BaseGraphInfoSaver implements GraphInfoSaver {
         if (edgeInfoUri.getPath().endsWith("/")) {
             edgeInfoUri = URI.create(edgeInfoUri.toString() + edgeInfo.getConcat() + ".edge.yml");
         }
-        Writer edgeWriter = writeYaml(edgeInfoUri);
-        edgeInfo.dump(edgeWriter);
-        edgeWriter.close();
+        try (Writer writer = writeYaml(edgeInfoUri)) {
+            edgeInfo.dump(writer);
+        }
     }
 }
