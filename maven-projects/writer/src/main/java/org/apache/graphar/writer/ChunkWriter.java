@@ -25,9 +25,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongFunction;
 import org.apache.graphar.info.Property;
 import org.apache.graphar.info.PropertyGroup;
+import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.type.Cardinality;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.PhysicalWriter;
@@ -57,6 +59,19 @@ final class ChunkWriter {
     void vertices(URI uri, PropertyGroup group, long start, List<Map<String, ?>> rows)
             throws IOException {
         properties(uri, group, start, rows.size(), i -> rows.get((int) i));
+    }
+
+    void labels(VertexInfo vertex, long chunk, List<Map<String, ?>> rows) throws IOException {
+        write(
+                vertex.getLabelChunkUri(chunk),
+                ChunkSchemas.labels(vertex),
+                rows.size(),
+                i -> {
+                    Set<?> labels = (Set<?>) rows.get((int) i).get(GraphWriter.LABELS);
+                    List<Boolean> flags = new ArrayList<>();
+                    for (String label : vertex.getLabels()) flags.add(labels.contains(label));
+                    return flags;
+                });
     }
 
     void edges(URI uri, PropertyGroup group, List<EdgeRecord> rows) throws IOException {

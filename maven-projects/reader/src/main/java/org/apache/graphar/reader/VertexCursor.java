@@ -26,8 +26,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.ReadRequest;
@@ -46,6 +48,8 @@ public final class VertexCursor implements Closeable {
     private final PhysicalReader reader;
     private final List<PropertySelection> selections;
     private final long count;
+    private final List<String> labelNames;
+    private Set<String> labels = Set.of();
     private long nextId;
     private AlignedRows rows;
     private Map<String, Object> current;
@@ -54,12 +58,14 @@ public final class VertexCursor implements Closeable {
     VertexCursor(
             VertexInfo info,
             Collection<String> properties,
+            boolean includeLabels,
             URI root,
             Storage storage,
             PhysicalReader reader)
             throws IOException {
         this.info = info;
         this.root = root;
+        this.labelNames = includeLabels ? info.getLabels() : List.of();
         this.reader = reader;
         this.selections = PropertySelection.select(info.getPropertyGroups(), properties);
         if (info.getChunkSize() <= 0)
@@ -103,7 +109,7 @@ public final class VertexCursor implements Closeable {
                 close();
                 return false;
             }
-            if (!selections.isEmpty()) rows = openChunk();
+            if (!selections.isEmpty() || !labelNames.isEmpty()) rows = openChunk();
         }
         if (rows != null && !rows.next()) throw new IOException("Missing vertex " + nextId);
         Map<String, Object> values = new LinkedHashMap<>();
@@ -112,6 +118,16 @@ public final class VertexCursor implements Closeable {
             for (int column = 0; column < names.size(); column++) {
                 values.put(names.get(column), rows.value(group, column));
             }
+        }
+        if (!labelNames.isEmpty()) {
+            Set<String> present = new LinkedHashSet<>();
+            for (int column = 0; column < labelNames.size(); column++) {
+                Object flag = rows.value(selections.size(), column);
+                if (!(flag instanceof Boolean))
+                    throw new IOException("Invalid label for vertex " + nextId);
+                if ((Boolean) flag) present.add(labelNames.get(column));
+            }
+            labels = Collections.unmodifiableSet(present);
         }
         current = Collections.unmodifiableMap(values);
         nextId++;
@@ -130,6 +146,12 @@ public final class VertexCursor implements Closeable {
         return current;
     }
 
+    /** Returns labels for this vertex, or an empty set if labels were omitted. */
+    public Set<String> labels() {
+        requireCurrent();
+        return labels;
+    }
+
     private void requireCurrent() {
         if (current == null)
             throw new IllegalStateException("No current vertex. Call next() first.");
@@ -146,6 +168,14 @@ public final class VertexCursor implements Closeable {
                             root.resolve(path),
                             ChunkSchemas.properties(selection.group, true),
                             selection.names,
+                            range));
+        }
+        if (!labelNames.isEmpty()) {
+            requests.add(
+                    AlignedRows.request(
+                            root.resolve(info.getLabelChunkUri(chunk)),
+                            ChunkSchemas.labels(info),
+                            labelNames,
                             range));
         }
         return AlignedRows.open(reader, requests, report -> {});

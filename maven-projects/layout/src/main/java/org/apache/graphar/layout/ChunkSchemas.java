@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.apache.graphar.info.Property;
 import org.apache.graphar.info.PropertyGroup;
+import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.type.Cardinality;
 import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.io.ColumnType;
@@ -40,6 +41,15 @@ public final class ChunkSchemas {
 
     private static Field id(String name) {
         return new Field(name, ColumnType.of(ColumnType.Kind.INT64), false);
+    }
+
+    /** One boolean column per label, aligned by vertex position without an index column. */
+    public static Schema labels(VertexInfo vertex) {
+        List<Field> fields = new ArrayList<>();
+        for (String label : vertex.getLabels()) {
+            fields.add(new Field(label, ColumnType.of(ColumnType.Kind.BOOLEAN), false));
+        }
+        return new Schema(fields);
     }
 
     /** Full physical schema of a group, including the internal vertex index for vertex chunks. */

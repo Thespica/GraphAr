@@ -38,6 +38,7 @@ import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnRef;
 import org.apache.graphar.io.ColumnType;
+import org.apache.graphar.io.Field;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.Projection;
 import org.apache.graphar.io.ReadRequest;
@@ -136,6 +137,17 @@ public final class DatasetValidator {
                 counts.put(vertex.getType(), n);
                 long size = vertex.getChunkSize();
                 long length = ChunkMath.chunkCount(n, size);
+                if (!vertex.getLabels().isEmpty()) {
+                    Schema labels = ChunkSchemas.labels(vertex);
+                    for (long i = 0; i < length && !full(); i++) {
+                        scan(
+                                vertex.getLabelChunkUri(i),
+                                Math.min(n - i * size, size),
+                                labels,
+                                (batch, row, index) -> {});
+                    }
+                    unexpected(vertex.getLabelChunkUri(length));
+                }
                 for (PropertyGroup group : vertex.getPropertyGroups()) {
                     for (long i = 0; i < length && !full(); i++) {
                         long first = i * size;
@@ -351,9 +363,14 @@ public final class DatasetValidator {
                 try (BatchCursor cursor = reader.read(request).cursor()) {
                     while (cursor.next()) {
                         RecordBatch batch = cursor.batch();
+                        if (batch.columnCount() != columns.fields().size())
+                            throw new Violation(
+                                    Code.COLUMN_TYPE, "Unexpected projected column count");
                         for (int i = 0; i < columns.fields().size(); i++) {
-                            org.apache.graphar.io.Field field = columns.fields().get(i);
-                            if (!matches(field.type(), batch.schema().fields().get(i).type()))
+                            Field field = columns.fields().get(i);
+                            Field actual = batch.schema().fields().get(i);
+                            if (!field.name().equals(actual.name())
+                                    || !matches(field.type(), actual.type()))
                                 throw new Violation(
                                         Code.COLUMN_TYPE, "Incompatible type for " + field.name());
                         }
@@ -361,6 +378,16 @@ public final class DatasetValidator {
                             if (rows >= expected)
                                 throw new Violation(
                                         Code.ROW_COUNT, "More than " + expected + " rows");
+                            for (int i = 0; i < columns.fields().size(); i++) {
+                                Field field = columns.fields().get(i);
+                                if (!field.nullable() && batch.column(i).isNull(row))
+                                    throw new Violation(
+                                            Code.COLUMN_TYPE,
+                                            "Null in required column "
+                                                    + field.name()
+                                                    + " at row "
+                                                    + rows);
+                            }
                             check.accept(batch, row, rows++);
                         }
                     }

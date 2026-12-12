@@ -23,11 +23,13 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.graphar.info.EdgeInfo;
 import org.apache.graphar.info.GraphInfo;
 import org.apache.graphar.info.PropertyGroup;
@@ -46,6 +48,9 @@ import org.apache.graphar.storage.Storage;
  * directory. Writes never replace existing objects.
  */
 public final class GraphWriter {
+    /** Vertex input key for a collection of labels declared by the vertex type. */
+    public static final String LABELS = ":LABEL";
+
     /** Choose streaming input order or explicit in-memory sorting for arbitrary input. */
     public enum EdgeOrder {
         /**
@@ -98,10 +103,20 @@ public final class GraphWriter {
             List<Map<String, ?>> pending = new ArrayList<>();
             for (Map<String, ?> row : records) {
                 for (String name : row.keySet()) {
+                    if (LABELS.equals(name) && !info.getLabels().isEmpty()) continue;
                     if (!info.hasProperty(name))
                         throw new IllegalArgumentException("Undeclared vertex property: " + name);
                 }
-                pending.add(new LinkedHashMap<>(row));
+                Map<String, Object> copy = new LinkedHashMap<>(row);
+                if (!info.getLabels().isEmpty()) {
+                    Object value = copy.getOrDefault(LABELS, Set.of());
+                    if (!(value instanceof Collection<?>)
+                            || !info.getLabels().containsAll((Collection<?>) value))
+                        throw new IllegalArgumentException(
+                                "Expected a collection of declared labels for " + type);
+                    copy.put(LABELS, Set.copyOf((Collection<?>) value));
+                }
+                pending.add(copy);
                 count = Math.incrementExact(count);
                 if (pending.size() == info.getChunkSize()) {
                     writeVertexChunk(info, count - pending.size(), pending);
@@ -120,6 +135,7 @@ public final class GraphWriter {
     private void writeVertexChunk(VertexInfo info, long start, List<Map<String, ?>> rows)
             throws IOException {
         long chunk = start / info.getChunkSize();
+        if (!info.getLabels().isEmpty()) chunks.labels(info, chunk, rows);
         for (PropertyGroup group : info.getPropertyGroups()) {
             chunks.vertices(info.getPropertyGroupChunkUri(group, chunk), group, start, rows);
         }

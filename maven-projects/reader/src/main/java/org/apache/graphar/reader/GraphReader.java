@@ -105,7 +105,8 @@ public final class GraphReader {
                 graphInfo.getVertexInfo(type).getPropertyGroups().stream()
                         .flatMap(group -> group.getPropertyList().stream())
                         .map(property -> property.getName())
-                        .collect(Collectors.toList()));
+                        .collect(Collectors.toList()),
+                true);
     }
 
     /**
@@ -113,8 +114,19 @@ public final class GraphReader {
      */
     public VertexCursor scanVertices(String type, Collection<String> properties)
             throws IOException {
+        return scanVertices(type, properties, false);
+    }
+
+    /** Selects vertex properties and optionally reads the row-aligned label matrix. */
+    public VertexCursor scanVertices(
+            String type, Collection<String> properties, boolean includeLabels) throws IOException {
         return new VertexCursor(
-                graphInfo.getVertexInfo(type), properties, datasetRoot, storage, physicalReader);
+                graphInfo.getVertexInfo(type),
+                properties,
+                includeLabels,
+                datasetRoot,
+                storage,
+                physicalReader);
     }
 
     /**

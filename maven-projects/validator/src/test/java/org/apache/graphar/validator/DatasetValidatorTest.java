@@ -29,8 +29,11 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.graphar.info.AdjacentList;
 import org.apache.graphar.info.EdgeInfo;
 import org.apache.graphar.info.GraphInfo;
@@ -50,6 +53,8 @@ import org.apache.graphar.io.WriteMode;
 import org.apache.graphar.io.WriteRequest;
 import org.apache.graphar.io.parquet.ParquetPhysicalReader;
 import org.apache.graphar.io.parquet.ParquetPhysicalWriter;
+import org.apache.graphar.reader.GraphReader;
+import org.apache.graphar.reader.VertexCursor;
 import org.apache.graphar.storage.local.LocalStorage;
 import org.apache.graphar.validator.ValidationIssue.Code;
 import org.apache.graphar.writer.EdgeRecord;
@@ -72,6 +77,58 @@ public class DatasetValidatorTest {
         URI graph = Path.of("../../testing/ldbc_sample/parquet/ldbc_sample.graph.yml").toUri();
         ValidationReport report = validator.validate(graph, loader);
         assertTrue(report.issues().toString(), report.isValid());
+    }
+
+    @Test
+    public void labelsRoundTripAcrossVertexChunks() throws Exception {
+        URI root = Path.of("../../testing/ldbc/parquet").toUri();
+        VertexInfo vertex = loader.loadVertexInfo(root.resolve("organisation.vertex.yml"));
+        GraphInfo schema =
+                new GraphInfo(
+                        "org",
+                        List.of(vertex),
+                        List.of(),
+                        root,
+                        "gar/v1",
+                        vertex.getLabels(),
+                        Map.of("source", "ldbc"));
+        GraphReader input = new GraphReader(schema, root, storage, reader);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        try (VertexCursor cursor = input.scanVertices("organisation")) {
+            while (cursor.next()) {
+                Map<String, Object> copy = new LinkedHashMap<>(cursor.properties());
+                copy.put(GraphWriter.LABELS, cursor.labels());
+                rows.add(copy);
+            }
+        }
+        assertEquals(7955, rows.size());
+        assertEquals(Set.of("company", "public"), rows.get(0).get(GraphWriter.LABELS));
+        assertEquals(Set.of("company"), rows.get(1).get(GraphWriter.LABELS));
+        GraphWriter output =
+                new GraphWriter(schema, dir.getRoot().toURI(), storage, FileType.PARQUET, writer);
+        output.writeVertices("organisation", rows);
+        URI yaml = output.finish().graphUri();
+        ValidationReport report = validator.validate(yaml);
+        assertTrue(report.issues().toString(), report.isValid());
+        GraphReader copy = GraphReader.open(yaml, storage, reader);
+        assertEquals(schema.getExtraInfo(), copy.graphInfo().getExtraInfo());
+        assertEquals(schema.getLabels(), copy.graphInfo().getLabels());
+        try (VertexCursor cursor = copy.scanVertices("organisation", List.of(), true)) {
+            for (Map<String, Object> expected : rows) {
+                assertTrue(cursor.next());
+                assertTrue(cursor.properties().isEmpty());
+                assertEquals(expected.get(GraphWriter.LABELS), cursor.labels());
+            }
+            assertFalse(cursor.next());
+        }
+        Path chunk = file("vertex/organisation/labels/chunk0");
+        Files.delete(chunk);
+        assertIssue(yaml, Code.MISSING_FILE, chunk);
+        try (VertexCursor projected = copy.scanVertices("organisation", List.of("id"))) {
+            assertTrue(projected.next());
+            assertTrue(projected.labels().isEmpty());
+            assertEquals(rows.get(0).get("id"), projected.properties().get("id"));
+        }
     }
 
     private URI create() throws IOException {

@@ -59,9 +59,15 @@ final class OutputLayout {
             name(vertex.getType());
             prefix(vertex.getBaseUri(), directories);
             chunkSize(vertex.getChunkSize());
-            if (!vertex.getLabels().isEmpty())
-                throw new IllegalArgumentException("Vertex label payloads are unsupported");
-            groups(vertex.getPropertyGroups(), format, true);
+            if (!vertex.getLabels().isEmpty()) {
+                requireFormat(FileType.PARQUET, format);
+                if (vertex.hasProperty(GraphWriter.LABELS)
+                        || vertex.getLabels().stream().anyMatch(String::isBlank)
+                        || new HashSet<>(vertex.getLabels()).size() != vertex.getLabels().size())
+                    throw new IllegalArgumentException(
+                            "Invalid label declaration for " + vertex.getType());
+            }
+            groups(vertex.getPropertyGroups(), format, true, !vertex.getLabels().isEmpty());
         }
         for (EdgeInfo edge : schema.getEdgeInfos()) {
             name(edge.getEdgeType());
@@ -77,7 +83,7 @@ final class OutputLayout {
                 prefix(list.getBaseUri(), layouts);
                 requireFormat(list.getFileType(), format);
             }
-            groups(edge.getPropertyGroups(), format, false);
+            groups(edge.getPropertyGroups(), format, false, false);
         }
         // Omit the graph prefix so both the C++ and Java loaders resolve it from the graph file.
         return new GraphInfo(
@@ -95,8 +101,10 @@ final class OutputLayout {
             throw new IllegalArgumentException("Chunk size cannot be buffered: " + size);
     }
 
-    private static void groups(List<PropertyGroup> groups, FileType format, boolean vertex) {
+    private static void groups(
+            List<PropertyGroup> groups, FileType format, boolean vertex, boolean labels) {
         Set<String> paths = new HashSet<>();
+        if (labels) paths.add("labels");
         if (!vertex) {
             paths.add("adj_list");
             paths.add("offset");
