@@ -1,0 +1,55 @@
+# Java SDK defects reproduced on the base revision
+
+The base revision was `66d644764cd315ca81d80e3a2680340b2b2c59d9`.
+I ran five test classes from this branch against an exported copy of that revision on JDK 11 and Maven 3.9.9.
+Of 25 tests, 9 failed assertions and 2 raised errors. All 25 pass on this branch.
+The tests were added during this work. The failures describe behavior already present at the base revision.
+
+## Confirmed regressions covered by tests
+
+Each row is one failing case on the base revision. All are fixed on this branch.
+
+| Area | Reproduction and observed impact | Regression test |
+| --- | --- | --- |
+| Vertex paths | A vertex prefix of `vertex/person` and group prefix of `name` resolved to `vertex/chunk1`. The last segments of both directories were lost. | `MetadataRegressionTest.treatsPrefixesAsDirectories` |
+| Property groups | Starting with one group and appending two dropped the first addition. Reusing the builder could also change the result. | `MetadataRegressionTest.builderKeepsEachAddedGroup` |
+| Empty types | Building a vertex with no property groups left a null group container. Accessing the groups threw a null pointer exception. | `MetadataRegressionTest.builderAllowsTypesWithoutProperties` |
+| Vertex labels | Adding a label to a builder changed the labels on a previously built vertex. | `MetadataRegressionTest.builtLabelsAreIndependentOfLaterAdditions` |
+| Metadata location | Saving to a local `file:` URI treated the full URI as a filesystem path. Reloading the intended file failed. The test includes a space and non-ASCII characters. | `MetadataCompatibilityTest.portableMetadataSurvivesLoadAndSave` |
+| Stream loader | A successful YAML load left its input stream open. | `MetadataRegressionTest.streamLoaderClosesInput` |
+| Reader loader | Malformed YAML left the supplied reader open. | `MetadataRegressionTest.readerLoaderClosesMalformedInput` |
+| Metadata saver | A dump that failed validation left its output writer open. | `MetadataRegressionTest.saverClosesFailedOutput` |
+| YAML serialization | Independent dumps reused one mutable SnakeYAML representer. The test detects the shared instance deterministically and exercises parallel dumps after the fix. Data corruption was not observed. | `GraphInfoMetadataTest.concurrentDumpsKeepIndependentState` |
+| Timestamp precision | A nanosecond value was accepted into a millisecond batch, allowing Parquet conversion to discard sub-millisecond precision. Such values are now rejected. | `RecordBatchesTest.rejectsSubMillisecondTimestampsRatherThanTruncating` |
+| Cursor ownership | The Parquet writer closed the input cursor before the caller did. This conflicted with `PhysicalWriterContractTest.leavesTheSuppliedCursorForItsOwnerToClose`. Callers should use try-with-resources. | `ParquetPhysicalWriterModeTest.cursorIsClosedOnlyByTheCaller` |
+
+## Additional findings from artifact and code inspection
+
+- **Parquet POM, fixed.** The installed base `graphar-io-parquet` POM retained `${graphar.version}` in both the parent and project versions. The module now runs the same flattening step as the other SDK modules. The independent consumer verifies resolution outside the reactor.
+- **Local YAML reads, fixed.** The string loader relied on `available()`, one unchecked read and the default charset. It now reads the entire file as UTF-8. The potential short read was identified in review without a reproducible truncation on the local filesystem.
+
+## Reproducing the comparison
+
+Run the following from this branch's repository root using Bash. Only test files are copied into the temporary export. Maven runs all three affected modules even when a test fails. Check the individual Surefire reports because the final exit status of the baseline command ignores test failures.
+
+```bash
+set -eu
+original=$(mktemp -d)
+git archive 66d6447 maven-projects | tar -x -C "$original"
+for name in MetadataRegressionTest GraphInfoMetadataTest MetadataCompatibilityTest RecordBatchesTest ParquetPhysicalWriterModeTest
+do
+    file=$(find maven-projects/{info,io-api,io-parquet}/src/test -name "$name.java")
+    cp "$file" "$original/$file"
+done
+cp -R maven-projects/info/src/test/resources "$original/maven-projects/info/src/test/"
+tests=MetadataRegressionTest,GraphInfoMetadataTest,MetadataCompatibilityTest,RecordBatchesTest,ParquetPhysicalWriterModeTest
+mvn -f "$original/maven-projects/pom.xml" -pl info,io-parquet -am test \
+    -Dtest="$tests" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true
+mvn -f maven-projects/pom.xml -pl info,io-parquet -am test \
+    -Dtest="$tests" -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+## Separate observations during development
+
+- The C++ Python binding used for the compatibility run (`graphar 0.13.0.dev1`) returned empty labels for the YAML flow sequence `[customer, supplier]`. It preserved both labels with block sequences. The shared fixture and Java dumper use block sequences. No C++ code was changed. This observation applies to the tested binary.
+- The new graph writer now checks that a built-in backend agrees with the requested file type before opening output. The new validator checks required fields, projected names and column types. These checks concern code introduced on this branch.
