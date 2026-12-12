@@ -22,7 +22,9 @@ on:
     branches:
       - main
     paths:
+      - 'dev/java-sdk/**'
       - 'maven-projects/pom.xml'
+      - 'maven-projects/info/**'
       - 'maven-projects/storage-api/**'
       - 'maven-projects/storage-local/**'
       - 'maven-projects/storage-s3/**'
@@ -31,12 +33,15 @@ on:
       - 'maven-projects/core/**'
       - 'maven-projects/reader/**'
       - 'maven-projects/writer/**'
+      - 'maven-projects/validator/**'
       - '.github/workflows/java-sdk.yml'
   pull_request:
     branches:
       - main
     paths:
+      - 'dev/java-sdk/**'
       - 'maven-projects/pom.xml'
+      - 'maven-projects/info/**'
       - 'maven-projects/storage-api/**'
       - 'maven-projects/storage-local/**'
       - 'maven-projects/storage-s3/**'
@@ -45,6 +50,7 @@ on:
       - 'maven-projects/core/**'
       - 'maven-projects/reader/**'
       - 'maven-projects/writer/**'
+      - 'maven-projects/validator/**'
       - '.github/workflows/java-sdk.yml'
 
 concurrency:
@@ -55,7 +61,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      SDK_MODULES: storage-api,storage-local,io-api,io-parquet,storage-s3,core,reader
+      SDK_MODULES: info,storage-api,storage-local,storage-s3,io-api,io-parquet,core,reader,writer,validator
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,7 +85,13 @@ jobs:
         working-directory: maven-projects
         run: |
           export JAVA_HOME=${JAVA_HOME_11_X64}
-          mvn --no-transfer-progress -pl ${SDK_MODULES} -am clean verify -Dspotless.check.skip=true
+          mvn --no-transfer-progress -pl ${SDK_MODULES} -am clean install -Dspotless.check.skip=true
+
+      - name: Test the installed SDK outside the reactor
+        working-directory: dev/java-sdk
+        run: |
+          export JAVA_HOME=${JAVA_HOME_11_X64}
+          mvn --no-transfer-progress clean test
 
       - name: Build Java Docs
         working-directory: maven-projects

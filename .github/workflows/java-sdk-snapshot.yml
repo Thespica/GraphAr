@@ -28,7 +28,11 @@ on:
       - 'maven-projects/storage-local/**'
       - 'maven-projects/storage-s3/**'
       - 'maven-projects/io-api/**'
+      - 'maven-projects/io-parquet/**'
       - 'maven-projects/core/**'
+      - 'maven-projects/reader/**'
+      - 'maven-projects/writer/**'
+      - 'maven-projects/validator/**'
       - '.github/workflows/java-sdk-snapshot.yml'
   workflow_dispatch:
     inputs:
@@ -49,7 +53,7 @@ jobs:
     if: github.repository == 'apache/incubator-graphar' || inputs.dry_run
     runs-on: ubuntu-latest
     env:
-      SDK_MODULES: info,storage-api,storage-local,io-api,storage-s3,core
+      SDK_MODULES: info,storage-api,storage-local,storage-s3,io-api,io-parquet,core,reader,writer,validator
     steps:
       - uses: actions/checkout@v7
         with:
