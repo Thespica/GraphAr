@@ -36,12 +36,22 @@ import org.apache.graphar.info.PropertyGroup;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.info.type.FileType;
+import org.apache.graphar.io.BatchCursor;
+import org.apache.graphar.io.ColumnRef;
+import org.apache.graphar.io.Filter;
+import org.apache.graphar.io.Literal;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.PhysicalWriter;
+import org.apache.graphar.io.Projection;
+import org.apache.graphar.io.ReadCapability;
+import org.apache.graphar.io.ReadRequest;
+import org.apache.graphar.io.ReadResult;
+import org.apache.graphar.io.RowRange;
 import org.apache.graphar.io.csv.CsvPhysicalReader;
 import org.apache.graphar.io.csv.CsvPhysicalWriter;
 import org.apache.graphar.io.orc.OrcPhysicalReader;
 import org.apache.graphar.io.orc.OrcPhysicalWriter;
+import org.apache.graphar.layout.ChunkSchemas;
 import org.apache.graphar.reader.EdgeCursor;
 import org.apache.graphar.reader.GraphReader;
 import org.apache.graphar.reader.VertexCursor;
@@ -79,6 +89,45 @@ public class FormatCompatibilityTest {
                                 storage,
                                 new OrcPhysicalWriter(storage)));
         assertEquals(0, temporary.getRoot().list().length);
+    }
+
+    @Test
+    public void csvAppliesRangeBeforeResidualFilterAndLimit() throws Exception {
+        verifyFilter(FileType.CSV, new CsvPhysicalReader(storage));
+    }
+
+    @Test
+    public void orcReadsHiddenPredicateColumnBeforeProjecting() throws Exception {
+        verifyFilter(FileType.ORC, new OrcPhysicalReader(storage));
+    }
+
+    private void verifyFilter(FileType format, PhysicalReader backend) throws Exception {
+        URI root = Path.of("../../testing/ldbc_sample", format.toString()).toUri();
+        GraphInfo graph =
+                GraphReader.open(root.resolve("ldbc_sample.graph.yml"), storage, backend)
+                        .graphInfo();
+        VertexInfo person = graph.getVertexInfo("person");
+        PropertyGroup names = person.getPropertyGroup("firstName");
+        URI chunk = root.resolve(person.getPropertyGroupChunkUri(names, 0));
+        ReadRequest request =
+                ReadRequest.builder(chunk)
+                        .inputSchema(ChunkSchemas.properties(names, true))
+                        .projection(Projection.of(ColumnRef.of("firstName")))
+                        .rowRange(new RowRange(1, 100))
+                        .filters(List.of(Filter.equal(ColumnRef.of("gender"), Literal.of("male"))))
+                        .limit(2)
+                        .build();
+        ReadResult result = backend.read(request);
+        assertTrue(result.report().declined().contains(ReadCapability.FILTER));
+        List<Object> values = new ArrayList<>();
+        try (BatchCursor batches = result.cursor()) {
+            while (batches.next()) {
+                assertEquals(1, batches.batch().columnCount());
+                for (int i = 0; i < batches.batch().rowCount(); i++)
+                    values.add(batches.batch().column(0).getObject(i));
+            }
+        }
+        assertEquals(List.of("Yacine", "Steve"), values);
     }
 
     @Test
