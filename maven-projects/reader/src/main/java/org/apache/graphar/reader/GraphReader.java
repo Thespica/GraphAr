@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import org.apache.graphar.info.GraphInfo;
 import org.apache.graphar.info.loader.GraphInfoLoader;
 import org.apache.graphar.io.PhysicalReader;
+import org.apache.graphar.layout.StorageGraphInfoLoader;
 import org.apache.graphar.storage.Storage;
 
 /**
@@ -56,6 +57,12 @@ public final class GraphReader {
         this.storage = Objects.requireNonNull(storage, "Storage cannot be null.");
         this.physicalReader =
                 Objects.requireNonNull(physicalReader, "Physical reader cannot be null.");
+    }
+
+    /** Opens the graph using the same local or remote storage for metadata and data files. */
+    public static GraphReader open(URI uri, Storage storage, PhysicalReader reader)
+            throws IOException {
+        return open(uri, new StorageGraphInfoLoader(storage), storage, reader);
     }
 
     /**

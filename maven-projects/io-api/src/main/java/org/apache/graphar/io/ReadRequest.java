@@ -35,6 +35,7 @@ import java.util.Set;
  */
 public final class ReadRequest {
     private final URI uri;
+    private final Schema inputSchema;
     private final Projection projection;
     private final RowRange rowRange;
     private final List<Filter> filters;
@@ -42,6 +43,7 @@ public final class ReadRequest {
 
     private ReadRequest(Builder builder) {
         this.uri = Objects.requireNonNull(builder.uri, "A read URI cannot be null.");
+        this.inputSchema = builder.inputSchema;
         this.projection = builder.projection;
         this.rowRange = builder.rowRange;
         this.filters = List.copyOf(builder.filters);
@@ -56,6 +58,11 @@ public final class ReadRequest {
     /** Returns the logical location of the physical input. */
     public URI uri() {
         return uri;
+    }
+
+    /** Declared physical columns for formats such as CSV that carry no type information. */
+    public Optional<Schema> inputSchema() {
+        return Optional.ofNullable(inputSchema);
     }
 
     /** Returns the requested output columns. */
@@ -106,6 +113,7 @@ public final class ReadRequest {
         }
         ReadRequest that = (ReadRequest) other;
         return uri.equals(that.uri)
+                && Objects.equals(inputSchema, that.inputSchema)
                 && projection.equals(that.projection)
                 && Objects.equals(rowRange, that.rowRange)
                 && filters.equals(that.filters)
@@ -114,12 +122,13 @@ public final class ReadRequest {
 
     @Override
     public int hashCode() {
-        return Objects.hash(uri, projection, rowRange, filters, limit);
+        return Objects.hash(uri, inputSchema, projection, rowRange, filters, limit);
     }
 
     /** Builder for immutable {@link ReadRequest} values. */
     public static final class Builder {
         private final URI uri;
+        private Schema inputSchema;
         private Projection projection = Projection.all();
         private RowRange rowRange;
         private List<Filter> filters = List.of();
@@ -127,6 +136,12 @@ public final class ReadRequest {
 
         private Builder(URI uri) {
             this.uri = Objects.requireNonNull(uri, "A read URI cannot be null.");
+        }
+
+        /** Supplies the unprojected schema to readers of externally typed formats. */
+        public Builder inputSchema(Schema schema) {
+            this.inputSchema = Objects.requireNonNull(schema);
+            return this;
         }
 
         /** Replaces the output projection. */

@@ -31,13 +31,10 @@ import org.apache.graphar.core.EdgeRange;
 import org.apache.graphar.core.OffsetChunk;
 import org.apache.graphar.info.EdgeInfo;
 import org.apache.graphar.info.GraphInfo;
-import org.apache.graphar.info.Property;
 import org.apache.graphar.info.PropertyGroup;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.loader.GraphInfoLoader;
 import org.apache.graphar.info.type.AdjListType;
-import org.apache.graphar.info.type.Cardinality;
-import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnRef;
 import org.apache.graphar.io.ColumnType;
@@ -45,9 +42,11 @@ import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.Projection;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RecordBatch;
-import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.io.Schema;
+import org.apache.graphar.layout.ChunkSchemas;
+import org.apache.graphar.layout.ControlFiles;
+import org.apache.graphar.layout.StorageGraphInfoLoader;
 import org.apache.graphar.storage.Storage;
-import org.apache.graphar.util.GeneralParams;
 import org.apache.graphar.validator.ValidationIssue.Code;
 
 /**
@@ -69,6 +68,11 @@ public final class DatasetValidator {
         this.reader = Objects.requireNonNull(reader);
         if (maxIssues < 1) throw new IllegalArgumentException("Issue limit must be positive");
         this.maxIssues = maxIssues;
+    }
+
+    /** Loads metadata and payloads with the configured storage. */
+    public ValidationReport validate(URI uri) {
+        return validate(uri, new StorageGraphInfoLoader(storage));
     }
 
     /** Loads the graph and reports missing or malformed metadata at its entry point. */
@@ -213,7 +217,7 @@ public final class DatasetValidator {
                     scan(
                             uri,
                             expected,
-                            List.of(GeneralParams.srcIndexCol, GeneralParams.dstIndexCol),
+                            ChunkSchemas.TOPOLOGY,
                             (batch, row, index) -> {
                                 long src = number(batch, row, 0);
                                 long dst = number(batch, row, 1);
@@ -265,9 +269,7 @@ public final class DatasetValidator {
         }
 
         private void properties(URI uri, PropertyGroup group, long expected, long first) {
-            List<String> columns = new ArrayList<>();
-            if (first >= 0) columns.add(GeneralParams.vertexIndexCol);
-            for (Property p : group) columns.add(p.getName());
+            Schema columns = ChunkSchemas.properties(group, first >= 0);
             scan(
                     uri,
                     expected,
@@ -277,19 +279,6 @@ public final class DatasetValidator {
                             throw new Violation(
                                     Code.INVALID_VERTEX_INDEX,
                                     "Row " + index + " should have ID " + (first + index));
-                        if (row == 0) {
-                            int column = first >= 0 ? 1 : 0;
-                            for (Property p : group) {
-                                ColumnType actual = batch.schema().fields().get(column++).type();
-                                if (!matches(p, actual))
-                                    throw new Violation(
-                                            Code.COLUMN_TYPE,
-                                            "Incompatible type for "
-                                                    + p.getName()
-                                                    + ": "
-                                                    + actual.kind());
-                            }
-                        }
                     });
         }
 
@@ -299,7 +288,7 @@ public final class DatasetValidator {
             if (!scan(
                     path,
                     Math.addExact(vertices, 1),
-                    List.of(GeneralParams.offsetCol),
+                    ChunkSchemas.OFFSETS,
                     (batch, row, index) -> values.add(number(batch, row, 0)))) return null;
             try {
                 OffsetChunk offsets =
@@ -343,19 +332,31 @@ public final class DatasetValidator {
             }
         }
 
-        private boolean scan(URI path, long expected, List<String> columns, RowCheck check) {
+        private boolean scan(URI path, long expected, Schema columns, RowCheck check) {
             if (full()) return false;
             URI uri = root.resolve(path);
             try {
                 if (missing(uri)) return false;
                 Projection projection =
                         Projection.of(
-                                columns.stream().map(ColumnRef::of).toArray(ColumnRef[]::new));
-                ReadRequest request = ReadRequest.builder(uri).projection(projection).build();
+                                columns.fields().stream()
+                                        .map(f -> ColumnRef.of(f.name()))
+                                        .toArray(ColumnRef[]::new));
+                ReadRequest request =
+                        ReadRequest.builder(uri)
+                                .inputSchema(columns)
+                                .projection(projection)
+                                .build();
                 long rows = 0;
                 try (BatchCursor cursor = reader.read(request).cursor()) {
                     while (cursor.next()) {
                         RecordBatch batch = cursor.batch();
+                        for (int i = 0; i < columns.fields().size(); i++) {
+                            org.apache.graphar.io.Field field = columns.fields().get(i);
+                            if (!matches(field.type(), batch.schema().fields().get(i).type()))
+                                throw new Violation(
+                                        Code.COLUMN_TYPE, "Incompatible type for " + field.name());
+                        }
                         for (int row = 0; row < batch.rowCount(); row++) {
                             if (rows >= expected)
                                 throw new Violation(
@@ -388,33 +389,11 @@ public final class DatasetValidator {
         return (Long) value;
     }
 
-    private static boolean matches(Property property, ColumnType actual) {
-        DataType type = property.getDataType();
-        if (type.isList() || property.getCardinality() != Cardinality.SINGLE) {
-            if (actual.kind() != ColumnType.Kind.LIST) return false;
-            actual = actual.elementType().orElseThrow();
-            if (type.isList()) type = type.getValueType();
-        }
-        switch (actual.kind()) {
-            case BOOLEAN:
-                return type == DataType.BOOL;
-            case INT32:
-                return type == DataType.INT32;
-            case INT64:
-                return type == DataType.INT64;
-            case FLOAT32:
-                return type == DataType.FLOAT;
-            case FLOAT64:
-                return type == DataType.DOUBLE;
-            case STRING:
-                return type == DataType.STRING;
-            case DATE:
-                return type == DataType.DATE;
-            case TIMESTAMP_MILLIS:
-                return type == DataType.TIMESTAMP;
-            default:
-                return false;
-        }
+    private static boolean matches(ColumnType expected, ColumnType actual) {
+        if (expected.kind() != actual.kind()) return false;
+        return expected.kind() != ColumnType.Kind.LIST
+                || matches(
+                        expected.elementType().orElseThrow(), actual.elementType().orElseThrow());
     }
 
     private static final class Violation extends RuntimeException {

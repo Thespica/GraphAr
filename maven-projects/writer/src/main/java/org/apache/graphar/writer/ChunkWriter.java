@@ -29,17 +29,14 @@ import java.util.function.LongFunction;
 import org.apache.graphar.info.Property;
 import org.apache.graphar.info.PropertyGroup;
 import org.apache.graphar.info.type.Cardinality;
-import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.io.BatchCursor;
-import org.apache.graphar.io.ColumnType;
-import org.apache.graphar.io.Field;
 import org.apache.graphar.io.PhysicalWriter;
 import org.apache.graphar.io.RecordBatch;
 import org.apache.graphar.io.RecordBatches;
 import org.apache.graphar.io.Schema;
 import org.apache.graphar.io.WriteMode;
 import org.apache.graphar.io.WriteRequest;
-import org.apache.graphar.util.GeneralParams;
+import org.apache.graphar.layout.ChunkSchemas;
 
 /** Converts the GraphAr v1 columns into bounded, format-independent batches. */
 final class ChunkWriter {
@@ -55,23 +52,6 @@ final class ChunkWriter {
 
     long chunks() {
         return chunks;
-    }
-
-    private static Field id(String name) {
-        return new Field(name, ColumnType.of(ColumnType.Kind.INT64), false);
-    }
-
-    static ColumnType type(DataType type) {
-        if (type.isList()) return ColumnType.listOf(type(type.getValueType()));
-        if (type == DataType.BOOL) return ColumnType.of(ColumnType.Kind.BOOLEAN);
-        if (type == DataType.INT32) return ColumnType.of(ColumnType.Kind.INT32);
-        if (type == DataType.INT64) return ColumnType.of(ColumnType.Kind.INT64);
-        if (type == DataType.FLOAT) return ColumnType.of(ColumnType.Kind.FLOAT32);
-        if (type == DataType.DOUBLE) return ColumnType.of(ColumnType.Kind.FLOAT64);
-        if (type == DataType.STRING) return ColumnType.of(ColumnType.Kind.STRING);
-        if (type == DataType.DATE) return ColumnType.of(ColumnType.Kind.DATE);
-        if (type == DataType.TIMESTAMP) return ColumnType.of(ColumnType.Kind.TIMESTAMP_MILLIS);
-        throw new IllegalArgumentException("Unknown GraphAr type " + type);
     }
 
     void vertices(URI uri, PropertyGroup group, long start, List<Map<String, ?>> rows)
@@ -90,19 +70,13 @@ final class ChunkWriter {
             int count,
             LongFunction<Map<String, ?>> values)
             throws IOException {
-        List<Field> fields = new ArrayList<>();
-        if (start >= 0) fields.add(id(GeneralParams.vertexIndexCol));
-        for (Property property : group) {
-            ColumnType type = type(property.getDataType());
-            if (property.getCardinality() != Cardinality.SINGLE) type = ColumnType.listOf(type);
-            fields.add(new Field(property.getName(), type, property.isNullable()));
-        }
+        Schema schema = ChunkSchemas.properties(group, start >= 0);
         write(
                 uri,
-                new Schema(fields),
+                schema,
                 count,
                 i -> {
-                    List<Object> row = new ArrayList<>(fields.size());
+                    List<Object> row = new ArrayList<>(schema.fields().size());
                     if (start >= 0) row.add(start + i);
                     Map<String, ?> data = values.apply(i);
                     for (Property property : group) {
@@ -121,8 +95,7 @@ final class ChunkWriter {
     }
 
     void topology(URI uri, List<EdgeRecord> edges) throws IOException {
-        Schema schema =
-                new Schema(List.of(id(GeneralParams.srcIndexCol), id(GeneralParams.dstIndexCol)));
+        Schema schema = ChunkSchemas.TOPOLOGY;
         write(
                 uri,
                 schema,
@@ -134,11 +107,7 @@ final class ChunkWriter {
     }
 
     void offsets(URI uri, long[] offsets) throws IOException {
-        write(
-                uri,
-                new Schema(List.of(id(GeneralParams.offsetCol))),
-                offsets.length,
-                i -> List.of(offsets[(int) i]));
+        write(uri, ChunkSchemas.OFFSETS, offsets.length, i -> List.of(offsets[(int) i]));
     }
 
     private void write(URI path, Schema schema, int count, LongFunction<List<?>> row)

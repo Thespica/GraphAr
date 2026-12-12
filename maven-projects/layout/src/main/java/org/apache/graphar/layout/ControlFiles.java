@@ -17,13 +17,17 @@
  * under the License.
  */
 
-package org.apache.graphar.storage;
+package org.apache.graphar.layout;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Objects;
+import org.apache.graphar.storage.InputFile;
+import org.apache.graphar.storage.PositionOutput;
+import org.apache.graphar.storage.SeekableInput;
+import org.apache.graphar.storage.Storage;
 
 /** Reads and writes the fixed-width little-endian INT64 control files prescribed by GraphAr. */
 public final class ControlFiles {

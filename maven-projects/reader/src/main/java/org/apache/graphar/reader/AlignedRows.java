@@ -34,6 +34,7 @@ import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.ReadResult;
 import org.apache.graphar.io.RecordBatch;
 import org.apache.graphar.io.RowRange;
+import org.apache.graphar.io.Schema;
 
 /**
  * The same row range of several GraphAr chunks that GraphAr aligns by row position, such as a
@@ -56,6 +57,7 @@ final class AlignedRows implements Closeable {
     static AlignedRows open(
             PhysicalReader reader,
             List<URI> uris,
+            List<Schema> schemas,
             List<List<String>> columns,
             RowRange range,
             List<ReadReport> reports)
@@ -66,6 +68,7 @@ final class AlignedRows implements Closeable {
                 ReadResult result =
                         reader.read(
                                 ReadRequest.builder(uris.get(index))
+                                        .inputSchema(schemas.get(index))
                                         .projection(
                                                 Projection.of(
                                                         columns.get(index).stream()

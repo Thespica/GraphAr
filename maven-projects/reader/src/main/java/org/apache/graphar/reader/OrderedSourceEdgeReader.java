@@ -38,7 +38,8 @@ import org.apache.graphar.io.Projection;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RecordBatch;
 import org.apache.graphar.io.RowRange;
-import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.layout.ChunkSchemas;
+import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.storage.Storage;
 
 /**
@@ -193,6 +194,7 @@ public final class OrderedSourceEdgeReader {
         URI uri = DatasetUris.resolve(datasetRoot, location.offsetChunkUri());
         ReadRequest request =
                 ReadRequest.builder(uri)
+                        .inputSchema(ChunkSchemas.OFFSETS)
                         .projection(Projection.of(ColumnRef.of(OFFSET_COLUMN)))
                         .rowRange(
                                 new RowRange(

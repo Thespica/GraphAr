@@ -29,7 +29,7 @@ import org.apache.graphar.core.ChunkMath;
 import org.apache.graphar.info.EdgeInfo;
 import org.apache.graphar.info.PropertyGroup;
 import org.apache.graphar.info.type.AdjListType;
-import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.storage.Storage;
 
 /** Streams one layout in partition order with a single edge chunk and offset table in memory. */

@@ -30,6 +30,8 @@ import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.ReadReport;
 import org.apache.graphar.io.RowRange;
+import org.apache.graphar.io.Schema;
+import org.apache.graphar.layout.ChunkSchemas;
 
 /**
  * A closeable cursor over {@code ordered_by_source} topology rows. Each row is joined with the same
@@ -138,6 +140,7 @@ public final class EdgeCursor implements AutoCloseable {
 
     private AlignedRows open(Segment segment) throws IOException {
         List<URI> uris = new ArrayList<>();
+        List<Schema> schemas = new ArrayList<>();
         List<List<String>> columns = new ArrayList<>();
         uris.add(
                 DatasetUris.resolve(
@@ -146,6 +149,7 @@ public final class EdgeCursor implements AutoCloseable {
                                 AdjListType.ordered_by_source,
                                 segment.vertexChunk,
                                 segment.edgeChunk)));
+        schemas.add(ChunkSchemas.TOPOLOGY);
         columns.add(
                 source != null
                         ? List.of(DESTINATION_COLUMN)
@@ -159,9 +163,10 @@ public final class EdgeCursor implements AutoCloseable {
                                     AdjListType.ordered_by_source,
                                     segment.vertexChunk,
                                     segment.edgeChunk)));
+            schemas.add(ChunkSchemas.properties(selection.group, false));
             columns.add(selection.names);
         }
-        return AlignedRows.open(physicalReader, uris, columns, segment.range, reports);
+        return AlignedRows.open(physicalReader, uris, schemas, columns, segment.range, reports);
     }
 
     private static long id(Object value, String kind) {

@@ -31,7 +31,9 @@ import java.util.Map;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.RowRange;
-import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.io.Schema;
+import org.apache.graphar.layout.ChunkSchemas;
+import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.storage.Storage;
 
 /**
@@ -123,13 +125,16 @@ public final class VertexCursor implements Closeable {
     private AlignedRows openChunk() throws IOException {
         long chunk = nextId / info.getChunkSize();
         List<URI> uris = new ArrayList<>();
+        List<Schema> schemas = new ArrayList<>();
         List<List<String>> columns = new ArrayList<>();
         for (PropertySelection selection : selections) {
             uris.add(root.resolve(info.getPropertyGroupChunkUri(selection.group, chunk)));
+            schemas.add(ChunkSchemas.properties(selection.group, true));
             columns.add(selection.names);
         }
         long length = Math.min(count - nextId, info.getChunkSize());
-        return AlignedRows.open(reader, uris, columns, new RowRange(0, length), new ArrayList<>());
+        return AlignedRows.open(
+                reader, uris, schemas, columns, new RowRange(0, length), new ArrayList<>());
     }
 
     @Override

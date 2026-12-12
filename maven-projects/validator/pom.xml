@@ -47,6 +47,11 @@
     <dependencies>
         <dependency>
             <groupId>org.apache.graphar</groupId>
+            <artifactId>graphar-layout</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.graphar</groupId>
             <artifactId>graphar-info</artifactId>
             <version>${graphar.version}</version>
         </dependency>
@@ -87,6 +92,24 @@
             <groupId>org.apache.graphar</groupId>
             <artifactId>graphar-writer</artifactId>
             <version>${graphar.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.graphar</groupId>
+            <artifactId>graphar-io-csv</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.graphar</groupId>
+            <artifactId>graphar-io-orc</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.graphar</groupId>
+            <artifactId>graphar-reader</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -35,7 +35,7 @@ import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.info.type.FileType;
 import org.apache.graphar.io.PhysicalWriter;
-import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.storage.PositionOutput;
 import org.apache.graphar.storage.Storage;
 
