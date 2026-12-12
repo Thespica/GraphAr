@@ -148,3 +148,39 @@ mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl io-orc -am test \
 mvn -B -ntp -f maven-projects/pom.xml -pl io-orc -am test \
     -Dtest=OrcTimestampTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
+
+## Parquet timestamp units
+
+At `c53ccd1`, the Parquet reader rejected any timestamp annotation other
+than `MILLIS` when opening a file. Reading
+`testing/ldbc_sample/parquet/ldbc_sample_timestamp.graph.yml` failed with
+`Unsupported Parquet column creationDate-timestamp: only millisecond timestamps are supported`.
+The sample stores microseconds. All 6,626 values in the ordered source
+layout are multiples of 1,000 and match the UTC strings in the companion
+graph. The first timestamp is `2010-07-30T15:19:53.298Z`.
+
+The reader now converts exact milliseconds from `MICROS` and `NANOS`
+columns and list elements. It rejects finer precision during decoding.
+Statistics comparisons use the physical unit and fall back to row-level
+filtering on overflow. The writer still produces `MILLIS`.
+
+To compare the previous and updated readers, run the following commands
+from the repository root with the testing submodule initialized. On the
+previous revision, four generated cases and the graph fixture raised the
+unit error. The writer check passed on both revisions.
+
+```bash
+base=$(mktemp -d)
+git archive c53ccd1 maven-projects | tar -x -C "$base"
+ln -s "$PWD/testing" "$base/testing"
+for file in maven-projects/io-parquet/src/test/java/org/apache/graphar/io/parquet/{ParquetTimestampTest,ParquetSpecConformanceTest}.java \
+    maven-projects/reader/src/test/java/org/apache/graphar/reader/GraphReaderFixtureTest.java
+do
+    cp "$file" "$base/$file"
+done
+tests='ParquetTimestampTest,ParquetSpecConformanceTest#writesMillisecondTimestamps,GraphReaderFixtureTest#readsEveryMicrosecondTimestampInTheCanonicalGraph'
+mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl reader -am test \
+    -Dtest="$tests" -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.test.failure.ignore=true
+mvn -B -ntp -f maven-projects/pom.xml -pl reader -am test \
+    -Dtest="$tests" -Dsurefire.failIfNoSpecifiedTests=false
+```

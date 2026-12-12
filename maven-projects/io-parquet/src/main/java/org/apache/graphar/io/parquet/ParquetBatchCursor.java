@@ -55,6 +55,7 @@ import org.apache.parquet.io.ColumnIOFactory;
 import org.apache.parquet.io.MessageColumnIO;
 import org.apache.parquet.io.RecordReader;
 import org.apache.parquet.schema.MessageType;
+import org.apache.parquet.schema.Type;
 
 /**
  * Streams materialized Parquet row groups as neutral record batches. A row group that only partly
@@ -113,7 +114,7 @@ final class ParquetBatchCursor implements BatchCursor {
                                         .map(ParquetColumn::field)
                                         .collect(Collectors.toList())),
                         request.filters());
-        FilterPredicate predicate = ParquetPredicates.compile(request.filters());
+        FilterPredicate predicate = ParquetPredicates.compile(request.filters(), readSchema);
         this.filterApplied = predicate != null;
         this.rowGroups = rowGroups(fileReader.getRowGroups(), columnPaths(readSchema), predicate);
         this.rowRangeApplied = range != null && indexedPartialRowGroups();
@@ -270,7 +271,15 @@ final class ParquetBatchCursor implements BatchCursor {
             case DATE:
                 return LocalDate.ofEpochDay(group.getInteger(index, repetitionIndex));
             case TIMESTAMP_MILLIS:
-                return Instant.ofEpochMilli(group.getLong(index, repetitionIndex));
+                // For a LIST the current group contains the primitive element.
+                Type leaf = group.getType().getType(index);
+                int scale = ParquetColumn.timestampUnitsPerMillisecond(leaf);
+                long raw = group.getLong(index, repetitionIndex);
+                if (raw % scale != 0)
+                    throw new IllegalArgumentException(
+                            "Expected millisecond precision for Parquet timestamp "
+                                    + leaf.getName());
+                return Instant.ofEpochMilli(raw / scale);
             default:
                 throw new IllegalArgumentException(
                         "Unsupported Parquet column type: " + type.kind());

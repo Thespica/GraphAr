@@ -54,6 +54,9 @@ import org.apache.parquet.schema.Type;
 /**
  * A storage-backed reader for GraphAr primitive and LIST Parquet fields.
  *
+ * <p>INT64 timestamps in milliseconds, microseconds or nanoseconds map to millisecond-precise
+ * instants. Reading a value with a sub-millisecond remainder raises an exception.
+ *
  * <p>A row range is reported as applied when every row group it touches is either selected whole or
  * read page by page through its Offset Index. When a partly selected row group has no Offset Index,
  * as in files from writers that do not emit one, that row group is read whole and sliced to the
@@ -319,12 +322,7 @@ public final class ParquetPhysicalReader implements PhysicalReader {
             return ColumnType.of(ColumnType.Kind.DATE);
         }
         if (logical instanceof LogicalTypeAnnotation.TimestampLogicalTypeAnnotation) {
-            LogicalTypeAnnotation.TimestampLogicalTypeAnnotation timestamp =
-                    (LogicalTypeAnnotation.TimestampLogicalTypeAnnotation) logical;
             requirePhysical(type, PrimitiveType.PrimitiveTypeName.INT64, "TIMESTAMP");
-            if (timestamp.getUnit() != LogicalTypeAnnotation.TimeUnit.MILLIS) {
-                throw unsupported(type, "only millisecond timestamps are supported");
-            }
             return ColumnType.of(ColumnType.Kind.TIMESTAMP_MILLIS);
         }
         if (logical instanceof LogicalTypeAnnotation.IntLogicalTypeAnnotation) {

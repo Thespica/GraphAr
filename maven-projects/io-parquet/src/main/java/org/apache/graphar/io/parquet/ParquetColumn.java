@@ -20,6 +20,7 @@
 package org.apache.graphar.io.parquet;
 
 import org.apache.graphar.io.Field;
+import org.apache.parquet.schema.LogicalTypeAnnotation.TimestampLogicalTypeAnnotation;
 import org.apache.parquet.schema.Type;
 
 /** One supported Parquet field and its neutral field contract. */
@@ -38,5 +39,22 @@ final class ParquetColumn {
 
     Field field() {
         return field;
+    }
+
+    /** Conversion factor shared by timestamp decoding and statistics comparisons. */
+    static int timestampUnitsPerMillisecond(Type primitive) {
+        TimestampLogicalTypeAnnotation timestamp =
+                (TimestampLogicalTypeAnnotation) primitive.getLogicalTypeAnnotation();
+        switch (timestamp.getUnit()) {
+            case MILLIS:
+                return 1;
+            case MICROS:
+                return 1_000;
+            case NANOS:
+                return 1_000_000;
+            default:
+                throw new IllegalArgumentException(
+                        "Unsupported Parquet timestamp unit " + timestamp.getUnit());
+        }
     }
 }

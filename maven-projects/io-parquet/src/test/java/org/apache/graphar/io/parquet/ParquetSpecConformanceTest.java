@@ -27,6 +27,7 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -50,6 +51,7 @@ import org.apache.parquet.example.data.simple.SimpleGroupFactory;
 import org.apache.parquet.hadoop.ParquetFileReader;
 import org.apache.parquet.hadoop.ParquetWriter;
 import org.apache.parquet.hadoop.example.ExampleParquetWriter;
+import org.apache.parquet.schema.LogicalTypeAnnotation;
 import org.apache.parquet.schema.MessageType;
 import org.apache.parquet.schema.MessageTypeParser;
 import org.apache.parquet.schema.Type;
@@ -114,6 +116,27 @@ public class ParquetSpecConformanceTest {
 
         assertTrue(listElement(uri, "ids").isRepetition(Type.Repetition.REQUIRED));
         assertEquals(List.of(List.of(1L, 2L)), column(uri, 0));
+    }
+
+    @Test
+    public void writesMillisecondTimestamps() throws IOException {
+        Schema schema =
+                new Schema(
+                        List.of(
+                                new Field(
+                                        "time",
+                                        ColumnType.of(ColumnType.Kind.TIMESTAMP_MILLIS),
+                                        false)));
+        URI uri = write(schema, List.of(List.of(Instant.ofEpochMilli(-1))));
+        InputFile file = new LocalStorage().inputFile(uri);
+        try (ParquetFileReader reader = ParquetFileReader.open(new ParquetInputFile(file))) {
+            Type column = reader.getFooter().getFileMetaData().getSchema().getType("time");
+            assertEquals(
+                    LogicalTypeAnnotation.timestampType(
+                            true, LogicalTypeAnnotation.TimeUnit.MILLIS),
+                    column.getLogicalTypeAnnotation());
+        }
+        assertEquals(List.of(Instant.ofEpochMilli(-1)), column(uri, 0));
     }
 
     @Test

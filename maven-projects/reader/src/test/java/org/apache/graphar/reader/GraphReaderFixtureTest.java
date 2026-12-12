@@ -20,11 +20,13 @@
 package org.apache.graphar.reader;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +127,36 @@ public class GraphReaderFixtureTest {
                 "edge/person_knows_person/ordered_by_source/creationDate/part2/chunk1",
                 List.of("creationDate"),
                 new RowRange(0, 53));
+    }
+
+    @Test
+    public void readsEveryMicrosecondTimestampInTheCanonicalGraph() throws Exception {
+        GraphReader timestamps =
+                GraphReader.open(
+                        FIXTURE.resolve("ldbc_sample_timestamp.graph.yml").toUri(),
+                        new LocalStorage(),
+                        physicalReader);
+        String property = "creationDate-timestamp";
+        int count = 0;
+        try (EdgeCursor encoded =
+                        timestamps
+                                .edge("person", "knows-timestamp", "person")
+                                .scanEdges(List.of(property));
+                EdgeCursor text =
+                        graph(FIXTURE)
+                                .edge("person", "knows", "person")
+                                .scanEdges(List.of("creationDate"))) {
+            while (encoded.next()) {
+                assertTrue(text.next());
+                String original = (String) text.edge().properties().get("creationDate");
+                assertEquals(
+                        Instant.parse(original.replace("+0000", "Z")),
+                        encoded.edge().properties().get(property));
+                count++;
+            }
+            assertFalse(text.next());
+        }
+        assertEquals(6626, count);
     }
 
     @Test

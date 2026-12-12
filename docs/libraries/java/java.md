@@ -249,6 +249,17 @@ mixed formats or JSON, but the SDK has no automatic backend dispatch or JSON
 payload adapter. Use `LocalDate` for dates and millisecond-precise `Instant` values
 for timestamps.
 
+The Parquet reader accepts INT64 timestamps stored in milliseconds,
+microseconds or nanoseconds, including list elements. Each decoded value
+must represent an exact millisecond. For example, `-1000` microseconds
+becomes `Instant.ofEpochMilli(-1)`, while `-1` microsecond raises an error.
+The reader treats local timestamps as UTC without applying the JVM time
+zone. The writer continues to emit millisecond timestamps.
+
+Parquet statistics filters use the unit stored in each column. When a
+timestamp literal exceeds the INT64 range in that unit, the reader compares
+rows directly and reports `FILTER` as declined.
+
 For timestamps from `1969-12-31T23:59:59.001Z` through
 `1969-12-31T23:59:59.999Z`, choose Parquet. The Java ORC encoder would
 shift these values forward by one second. The SDK rejects them on ORC writes,

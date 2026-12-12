@@ -29,16 +29,21 @@ import org.apache.parquet.filter2.predicate.FilterApi;
 import org.apache.parquet.filter2.predicate.FilterPredicate;
 import org.apache.parquet.filter2.predicate.Operators;
 import org.apache.parquet.io.api.Binary;
+import org.apache.parquet.schema.MessageType;
 
 /**
  * Translates predicates safe for statistics pruning. Every retained row still goes through the
  * exact Java comparison. No negation is pushed because nulls use two-valued logic.
  */
 final class ParquetPredicates implements Filter.Visitor<FilterPredicate> {
-    private ParquetPredicates() {}
+    private final MessageType schema;
 
-    static FilterPredicate compile(List<Filter> filters) {
-        return filters.isEmpty() ? null : new ParquetPredicates().combine(filters, true);
+    private ParquetPredicates(MessageType schema) {
+        this.schema = schema;
+    }
+
+    static FilterPredicate compile(List<Filter> filters, MessageType schema) {
+        return filters.isEmpty() ? null : new ParquetPredicates(schema).combine(filters, true);
     }
 
     @Override
@@ -58,8 +63,11 @@ final class ParquetPredicates implements Filter.Visitor<FilterPredicate> {
         }
         if (v instanceof Instant) {
             try {
-                return compare(FilterApi.longColumn(name), ((Instant) v).toEpochMilli(), op);
-            } catch (ArithmeticException outsideMillis) {
+                int scale = ParquetColumn.timestampUnitsPerMillisecond(schema.getType(name));
+                long raw = Math.multiplyExact(((Instant) v).toEpochMilli(), scale);
+                return compare(FilterApi.longColumn(name), raw, op);
+            } catch (ArithmeticException outsidePhysicalRange) {
+                // Keep the exact row-level comparison when the literal cannot fit in INT64.
                 return null;
             }
         }
