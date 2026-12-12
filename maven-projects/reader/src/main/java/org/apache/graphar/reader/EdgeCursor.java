@@ -29,13 +29,13 @@ import org.apache.graphar.info.EdgeInfo;
 import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.ReadReport;
+import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RowRange;
-import org.apache.graphar.io.Schema;
 import org.apache.graphar.layout.ChunkSchemas;
 
 /**
- * A closeable cursor over {@code ordered_by_source} topology rows. Each row is joined with the same
- * row of the selected edge property chunks, which GraphAr aligns with the adjacency list.
+ * A closeable cursor over GraphAr topology rows. Each row is joined with the same row of the
+ * selected edge property chunks, which GraphAr aligns with the adjacency list.
  */
 public final class EdgeCursor implements AutoCloseable {
     static final String SOURCE_COLUMN = "_graphArSrcIndex";
@@ -45,7 +45,10 @@ public final class EdgeCursor implements AutoCloseable {
     private final URI datasetRoot;
     private final PhysicalReader physicalReader;
     private final Segments segments;
-    private final Long source;
+    private final AdjListType layout;
+    private final boolean bySource;
+    private final Long vertexId;
+    private final boolean projectedEndpoint;
     private final List<PropertySelection> selections;
     private final List<ReadReport> reports = new ArrayList<>();
     private AlignedRows rows;
@@ -54,16 +57,20 @@ public final class EdgeCursor implements AutoCloseable {
 
     EdgeCursor(
             EdgeInfo edgeInfo,
+            AdjListType layout,
             URI datasetRoot,
             PhysicalReader physicalReader,
             Segments segments,
-            Long source,
+            Long vertexId,
             List<PropertySelection> selections) {
         this.edgeInfo = edgeInfo;
         this.datasetRoot = datasetRoot;
         this.physicalReader = physicalReader;
         this.segments = segments;
-        this.source = source;
+        this.vertexId = vertexId;
+        this.layout = layout;
+        this.bySource = layout.getAlignedBy().equals("src");
+        this.projectedEndpoint = vertexId != null && layout.isOrdered();
         this.selections = selections;
     }
 
@@ -74,6 +81,19 @@ public final class EdgeCursor implements AutoCloseable {
      * @throws IOException if a chunk cannot be read
      */
     public boolean next() throws IOException {
+        try {
+            return advance();
+        } catch (IOException | RuntimeException failure) {
+            try {
+                close();
+            } catch (IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private boolean advance() throws IOException {
         current = null;
         while (!closed) {
             if (rows == null) {
@@ -91,8 +111,13 @@ public final class EdgeCursor implements AutoCloseable {
                 finished.close();
                 continue;
             }
-            long edgeSource = source != null ? source : id(rows.value(0, 0), "source");
-            long destination = id(rows.value(0, source != null ? 0 : 1), "destination");
+            long edgeSource =
+                    projectedEndpoint && bySource ? vertexId : id(rows.value(0, 0), "source");
+            long destination =
+                    projectedEndpoint && !bySource
+                            ? vertexId
+                            : id(rows.value(0, projectedEndpoint ? 0 : 1), "destination");
+            if (vertexId != null && (bySource ? edgeSource : destination) != vertexId) continue;
             Map<String, Object> properties = new LinkedHashMap<>();
             for (int index = 0; index < selections.size(); index++) {
                 List<String> names = selections.get(index).names;
@@ -139,34 +164,31 @@ public final class EdgeCursor implements AutoCloseable {
     }
 
     private AlignedRows open(Segment segment) throws IOException {
-        List<URI> uris = new ArrayList<>();
-        List<Schema> schemas = new ArrayList<>();
-        List<List<String>> columns = new ArrayList<>();
-        uris.add(
-                DatasetUris.resolve(
-                        datasetRoot,
-                        edgeInfo.getAdjacentListChunkUri(
-                                AdjListType.ordered_by_source,
-                                segment.vertexChunk,
-                                segment.edgeChunk)));
-        schemas.add(ChunkSchemas.TOPOLOGY);
-        columns.add(
-                source != null
-                        ? List.of(DESTINATION_COLUMN)
-                        : List.of(SOURCE_COLUMN, DESTINATION_COLUMN));
+        List<ReadRequest> requests = new ArrayList<>();
+        URI adjacency =
+                edgeInfo.getAdjacentListChunkUri(layout, segment.vertexChunk, segment.edgeChunk);
+        List<String> endpoints =
+                projectedEndpoint
+                        ? List.of(bySource ? DESTINATION_COLUMN : SOURCE_COLUMN)
+                        : List.of(SOURCE_COLUMN, DESTINATION_COLUMN);
+        requests.add(
+                AlignedRows.request(
+                        datasetRoot.resolve(adjacency),
+                        ChunkSchemas.TOPOLOGY,
+                        endpoints,
+                        segment.range));
         for (PropertySelection selection : selections) {
-            uris.add(
-                    DatasetUris.resolve(
-                            datasetRoot,
-                            edgeInfo.getPropertyGroupChunkUri(
-                                    selection.group,
-                                    AdjListType.ordered_by_source,
-                                    segment.vertexChunk,
-                                    segment.edgeChunk)));
-            schemas.add(ChunkSchemas.properties(selection.group, false));
-            columns.add(selection.names);
+            URI path =
+                    edgeInfo.getPropertyGroupChunkUri(
+                            selection.group, layout, segment.vertexChunk, segment.edgeChunk);
+            requests.add(
+                    AlignedRows.request(
+                            datasetRoot.resolve(path),
+                            ChunkSchemas.properties(selection.group, false),
+                            selection.names,
+                            segment.range));
         }
-        return AlignedRows.open(physicalReader, uris, schemas, columns, segment.range, reports);
+        return AlignedRows.open(physicalReader, requests, reports::add);
     }
 
     private static long id(Object value, String kind) {

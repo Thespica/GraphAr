@@ -220,6 +220,39 @@ public class GraphWriterTest {
     }
 
     @Test
+    public void scansAndLooksUpBothDirectionsWithAndWithoutOffsets() throws Exception {
+        GraphWriter writer = withUsers(AdjListType.values());
+        writer.writeEdges(
+                "user",
+                "likes",
+                "user",
+                List.of(
+                        new EdgeRecord(4, 0, Map.of("score", 1)),
+                        new EdgeRecord(2, 4, Map.of("score", 2)),
+                        new EdgeRecord(3, 3, Map.of("score", 3))),
+                GraphWriter.EdgeOrder.SORT_IN_MEMORY);
+        GraphReader graph = read(writer.finish());
+        for (AdjListType layout : AdjListType.values()) {
+            org.apache.graphar.reader.EdgeReader edges =
+                    graph.edge("user", "likes", "user", layout);
+            assertEquals(3L, edges.edgeCount());
+            boolean source = layout.getAlignedBy().equals("src");
+            try (EdgeCursor cursor = edges.edges(source ? 2L : 4L, List.of("score"))) {
+                assertTrue(cursor.next());
+                assertEquals(2L, cursor.edge().source());
+                assertEquals(4L, cursor.edge().destination());
+                assertEquals(2, cursor.edge().properties().get("score"));
+                assertFalse(cursor.next());
+            }
+            try (EdgeCursor cursor = edges.scanEdges()) {
+                long n = 0;
+                while (cursor.next()) n++;
+                assertEquals(3L, n);
+            }
+        }
+    }
+
+    @Test
     public void forbidsMultipleLayoutsInStreamingMode() throws Exception {
         GraphWriter writer = withUsers(AdjListType.ordered_by_dest, AdjListType.ordered_by_source);
         assertThrows(

@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import org.apache.graphar.info.GraphInfo;
 import org.apache.graphar.info.loader.GraphInfoLoader;
+import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.layout.StorageGraphInfoLoader;
 import org.apache.graphar.storage.Storage;
@@ -127,6 +128,16 @@ public final class GraphReader {
     public OrderedSourceEdgeReader edge(String srcType, String edgeType, String dstType) {
         return new OrderedSourceEdgeReader(
                 graphInfo.getEdgeInfo(srcType, edgeType, dstType),
+                datasetRoot,
+                storage,
+                physicalReader);
+    }
+
+    /** Opens any declared source- or destination-aligned adjacency layout. */
+    public EdgeReader edge(String srcType, String edgeType, String dstType, AdjListType layout) {
+        return new EdgeReader(
+                graphInfo.getEdgeInfo(srcType, edgeType, dstType),
+                layout,
                 datasetRoot,
                 storage,
                 physicalReader);

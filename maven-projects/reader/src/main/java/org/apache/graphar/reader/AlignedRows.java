@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnRef;
@@ -53,31 +54,29 @@ final class AlignedRows implements Closeable {
         this.expectedRows = expectedRows;
     }
 
-    /** Requests {@code range} of every chunk, projected to its columns, and records each report. */
+    static ReadRequest request(URI path, Schema schema, List<String> columns, RowRange range) {
+        return ReadRequest.builder(path)
+                .inputSchema(schema)
+                .projection(
+                        Projection.of(
+                                columns.stream().map(ColumnRef::of).collect(Collectors.toList())))
+                .rowRange(range)
+                .build();
+    }
+
+    /** Opens the selected groups together. If one fails, close every earlier cursor. */
     static AlignedRows open(
-            PhysicalReader reader,
-            List<URI> uris,
-            List<Schema> schemas,
-            List<List<String>> columns,
-            RowRange range,
-            List<ReadReport> reports)
+            PhysicalReader reader, List<ReadRequest> requests, Consumer<ReadReport> report)
             throws IOException {
-        List<Stream> streams = new ArrayList<>(uris.size());
+        List<Stream> streams = new ArrayList<>(requests.size());
+        List<URI> uris = new ArrayList<>(requests.size());
+        RowRange range = requests.get(0).rowRange().orElseThrow();
         try {
-            for (int index = 0; index < uris.size(); index++) {
-                ReadResult result =
-                        reader.read(
-                                ReadRequest.builder(uris.get(index))
-                                        .inputSchema(schemas.get(index))
-                                        .projection(
-                                                Projection.of(
-                                                        columns.get(index).stream()
-                                                                .map(ColumnRef::of)
-                                                                .collect(Collectors.toList())))
-                                        .rowRange(range)
-                                        .build());
-                reports.add(result.report());
-                streams.add(new Stream(result.cursor()));
+            for (ReadRequest request : requests) {
+                uris.add(request.uri());
+                ReadResult result = reader.read(request);
+                streams.add(new Stream(result.cursor(), request));
+                report.accept(result.report());
             }
         } catch (IOException | RuntimeException failure) {
             closeAll(streams, failure);
@@ -145,7 +144,10 @@ final class AlignedRows implements Closeable {
         private RecordBatch batch;
         private int row;
 
-        private Stream(BatchCursor cursor) {
+        private final ReadRequest request;
+
+        private Stream(BatchCursor cursor, ReadRequest request) {
+            this.request = request;
             this.cursor = cursor;
         }
 
@@ -156,6 +158,19 @@ final class AlignedRows implements Closeable {
                     return false;
                 }
                 batch = cursor.batch();
+                if (batch.columnCount() != request.projection().columns().size()) {
+                    throw new IllegalArgumentException("Wrong projected width at " + request.uri());
+                }
+                for (int i = 0; i < batch.columnCount(); i++) {
+                    if (!request.projection()
+                            .columns()
+                            .get(i)
+                            .name()
+                            .equals(batch.schema().fields().get(i).name())) {
+                        throw new IllegalArgumentException(
+                                "Wrong projected column order at " + request.uri());
+                    }
+                }
                 row = -1;
             }
             row++;

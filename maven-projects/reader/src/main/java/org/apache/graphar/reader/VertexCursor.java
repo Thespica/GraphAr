@@ -30,8 +30,8 @@ import java.util.List;
 import java.util.Map;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.io.PhysicalReader;
+import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RowRange;
-import org.apache.graphar.io.Schema;
 import org.apache.graphar.layout.ChunkSchemas;
 import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.storage.Storage;
@@ -76,6 +76,19 @@ public final class VertexCursor implements Closeable {
 
     /** Advances to the next vertex, closing exhausted property groups on chunk boundaries. */
     public boolean next() throws IOException {
+        try {
+            return advance();
+        } catch (IOException | RuntimeException failure) {
+            try {
+                close();
+            } catch (IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private boolean advance() throws IOException {
         current = null;
         if (closed) return false;
         if (nextId == count || nextId % info.getChunkSize() == 0) {
@@ -124,17 +137,18 @@ public final class VertexCursor implements Closeable {
 
     private AlignedRows openChunk() throws IOException {
         long chunk = nextId / info.getChunkSize();
-        List<URI> uris = new ArrayList<>();
-        List<Schema> schemas = new ArrayList<>();
-        List<List<String>> columns = new ArrayList<>();
+        List<ReadRequest> requests = new ArrayList<>();
+        RowRange range = new RowRange(0, Math.min(count - nextId, info.getChunkSize()));
         for (PropertySelection selection : selections) {
-            uris.add(root.resolve(info.getPropertyGroupChunkUri(selection.group, chunk)));
-            schemas.add(ChunkSchemas.properties(selection.group, true));
-            columns.add(selection.names);
+            URI path = info.getPropertyGroupChunkUri(selection.group, chunk);
+            requests.add(
+                    AlignedRows.request(
+                            root.resolve(path),
+                            ChunkSchemas.properties(selection.group, true),
+                            selection.names,
+                            range));
         }
-        long length = Math.min(count - nextId, info.getChunkSize());
-        return AlignedRows.open(
-                reader, uris, schemas, columns, new RowRange(0, length), new ArrayList<>());
+        return AlignedRows.open(reader, requests, report -> {});
     }
 
     @Override
