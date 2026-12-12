@@ -33,7 +33,12 @@ import org.apache.orc.OrcFile;
 import org.apache.orc.TypeDescription;
 import org.apache.orc.Writer;
 
-/** Writes vector batches to a single ORC object through the configured storage adapter. */
+/**
+ * Writes vector batches to a single ORC object through the configured storage adapter.
+ *
+ * <p>The writer rejects timestamps from -999 through -1 epoch milliseconds, including list
+ * elements. The ORC Java encoder would store these instants one second late.
+ */
 public final class OrcPhysicalWriter implements PhysicalWriter {
     private final Storage storage;
 

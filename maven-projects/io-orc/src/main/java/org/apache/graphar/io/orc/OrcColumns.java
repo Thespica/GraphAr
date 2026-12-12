@@ -144,11 +144,17 @@ final class OrcColumns {
             case DATE:
                 return LocalDate.ofEpochDay(((LongColumnVector) vector).vector[row]);
             case TIMESTAMP_MILLIS:
-                Instant instant =
-                        ((TimestampColumnVector) vector).asScratchTimestamp(row).toInstant();
-                if (instant.getNano() % 1_000_000 != 0)
+                TimestampColumnVector timestamps = (TimestampColumnVector) vector;
+                long millis = timestamps.time[row];
+                int nanos = timestamps.nanos[row];
+                if (nanos % 1_000_000 != 0)
                     throw new IllegalArgumentException("Expected millisecond ORC timestamp");
-                return instant;
+                // Java ORC supplies a non-negative fraction. Arrow can supply a signed
+                // remainder for pre-epoch values, which java.sql.Timestamp rejects.
+                int fraction = nanos / 1_000_000;
+                if (fraction != Math.floorMod(millis, 1000) && fraction != millis % 1000)
+                    throw new IllegalArgumentException("Inconsistent ORC timestamp fraction");
+                return Instant.ofEpochMilli(millis);
             case LIST:
                 ListColumnVector list = (ListColumnVector) vector;
                 int start = Math.toIntExact(list.offsets[row]);
@@ -197,6 +203,13 @@ final class OrcColumns {
                 if (timestamp.getNano() % 1_000_000 != 0)
                     throw new IllegalArgumentException(
                             "Expected millisecond precision for " + field.name());
+                // ORC Java truncates milliseconds toward zero when writing whole seconds.
+                // In (-1000, 0) ms that loses the sign and collides with a post-epoch value.
+                if (timestamp.getEpochSecond() == -1 && timestamp.getNano() != 0)
+                    throw new IllegalArgumentException(
+                            "ORC cannot encode timestamp "
+                                    + timestamp
+                                    + " without shifting it by one second. Use Parquet for epoch milliseconds -999 through -1.");
                 ((TimestampColumnVector) vector).set(row, Timestamp.from(timestamp));
                 break;
             case LIST:

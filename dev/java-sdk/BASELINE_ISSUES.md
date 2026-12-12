@@ -109,3 +109,42 @@ cp "$test_file" "$base/$test_file"
 mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl info -Dtest='EdgeInfoTest#builder*' test
 mvn -B -ntp -f maven-projects/pom.xml -pl info -Dtest='EdgeInfoTest#builder*' test
 ```
+
+## ORC timestamps around the Unix epoch
+
+The ORC module at `dfcb99f` was unchanged from `d844028`. A physical ORC
+write of each millisecond from -5000 through 5000 produced 999 differences
+on read with both the Java SDK and PyArrow 26.0.1. Every input from -999
+through -1 came back exactly one second late. For example, -1 became 999.
+The boundary values -1000 and 0 round-tripped correctly.
+
+ORC Java 1.9.8 truncates milliseconds toward zero in
+`TimestampTreeWriter.writeBatch`. In this interval, the whole seconds and
+the non-negative fraction therefore match a legitimate post-epoch value.
+Structural validation of the resulting file cannot recover the original
+instant. The SDK now rejects those values on write, including list elements.
+The [ORC v1 timestamp encoding](https://orc.apache.org/specification/ORCv1/#timestamp-columns)
+uses an unsigned secondary stream for nanoseconds.
+
+In the other direction, a PyArrow writer can produce a negative nanosecond
+remainder for pre-epoch values. The previous SDK failed when Hive passed
+that remainder to `java.sql.Timestamp`. The reader now checks the fraction
+against the vector's epoch milliseconds and accepts both representations.
+For both UTC and timezone-free Arrow timestamps in millisecond and nanosecond
+columns, all 10,001 millisecond-aligned values per file matched on read.
+
+To reproduce the original two assertion failures and one exception, run the
+five ORC timestamp tests against an export of the previous revision. All five
+pass with the updated module.
+
+```bash
+base=$(mktemp -d)
+git archive dfcb99f maven-projects | tar -x -C "$base"
+test_file=maven-projects/io-orc/src/test/java/org/apache/graphar/io/orc/OrcTimestampTest.java
+mkdir -p "$base/$(dirname "$test_file")"
+cp "$test_file" "$base/$test_file"
+mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl io-orc -am test \
+    -Dtest=OrcTimestampTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -B -ntp -f maven-projects/pom.xml -pl io-orc -am test \
+    -Dtest=OrcTimestampTest -Dsurefire.failIfNoSpecifiedTests=false
+```

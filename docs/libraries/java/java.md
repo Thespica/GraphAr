@@ -249,6 +249,13 @@ mixed formats or JSON, but the SDK has no automatic backend dispatch or JSON
 payload adapter. Use `LocalDate` for dates and millisecond-precise `Instant` values
 for timestamps.
 
+For timestamps from `1969-12-31T23:59:59.001Z` through
+`1969-12-31T23:59:59.999Z`, choose Parquet. The Java ORC encoder would
+shift these values forward by one second. The SDK rejects them on ORC writes,
+including inside lists. Both `1969-12-31T23:59:59Z` and the Unix epoch are
+supported. Existing files that already contain shifted timestamps need to
+be regenerated from the original data.
+
 For direct physical reads, `ReadRequest` supports projection, a half-open row
 range, typed filters and a limit. Readers apply the range before filters and the
 limit afterwards. Parquet can prune row groups using statistics and reads whole
