@@ -21,7 +21,6 @@ package org.apache.graphar.io.parquet;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,6 +29,8 @@ import java.util.EnumSet;
 import java.util.List;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnRef;
+import org.apache.graphar.io.Filter;
+import org.apache.graphar.io.Literal;
 import org.apache.graphar.io.Projection;
 import org.apache.graphar.io.ReadCapability;
 import org.apache.graphar.io.ReadRequest;
@@ -73,7 +74,7 @@ public class ParquetPhysicalReaderFixtureTest {
     }
 
     @Test
-    public void rejectsFiltersUntilTheyCanBeAppliedPhysically() {
+    public void filtersOnAnUnprojectedColumnBeforeLimiting() throws IOException {
         Path fixture =
                 Path.of(
                         "..",
@@ -87,20 +88,14 @@ public class ParquetPhysicalReaderFixtureTest {
                         "chunk0");
         ReadRequest request =
                 ReadRequest.builder(fixture.toUri())
-                        .filters(
-                                List.of(
-                                        org.apache.graphar.io.Filter.equal(
-                                                ColumnRef.of("gender"),
-                                                org.apache.graphar.io.Literal.of("male"))))
+                        .projection(Projection.of(ColumnRef.of("firstName")))
+                        .rowRange(new RowRange(1, 100))
+                        .filters(List.of(Filter.equal(ColumnRef.of("gender"), Literal.of("male"))))
+                        .limit(2)
                         .build();
-
-        UnsupportedOperationException error =
-                assertThrows(
-                        UnsupportedOperationException.class,
-                        () -> new ParquetPhysicalReader(new LocalStorage()).read(request));
-        assertEquals(
-                "Parquet filter pushdown is not implemented; refusing semantic fallback.",
-                error.getMessage());
+        ReadResult result = new ParquetPhysicalReader(new LocalStorage()).read(request);
+        assertEquals(request.requestedCapabilities(), result.report().applied());
+        assertEquals(List.of("Yacine", "Steve"), firstNames(result));
     }
 
     private static List<String> firstNames(ReadResult result) throws IOException {

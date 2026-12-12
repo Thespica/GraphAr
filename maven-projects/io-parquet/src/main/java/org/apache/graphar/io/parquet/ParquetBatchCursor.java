@@ -23,15 +23,19 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RecordBatch;
+import org.apache.graphar.io.RowFilter;
 import org.apache.graphar.io.RowRange;
 import org.apache.graphar.io.Schema;
 import org.apache.graphar.io.ValueVector;
@@ -41,6 +45,8 @@ import org.apache.parquet.column.page.PageReadStore;
 import org.apache.parquet.example.data.Group;
 import org.apache.parquet.example.data.simple.convert.GroupRecordConverter;
 import org.apache.parquet.filter2.columnindex.RowRanges;
+import org.apache.parquet.filter2.predicate.FilterPredicate;
+import org.apache.parquet.filter2.statisticslevel.StatisticsFilter;
 import org.apache.parquet.hadoop.ParquetFileReader;
 import org.apache.parquet.hadoop.metadata.BlockMetaData;
 import org.apache.parquet.hadoop.metadata.ColumnChunkMetaData;
@@ -70,6 +76,8 @@ final class ParquetBatchCursor implements BatchCursor {
     private final long limit;
     private final List<BlockRange> rowGroups;
     private final boolean rowRangeApplied;
+    private final Predicate<Object[]> matches;
+    private final boolean filterApplied;
     private int nextRowGroup;
     private long emitted;
     private long rowsRemainingInGroup;
@@ -98,7 +106,16 @@ final class ParquetBatchCursor implements BatchCursor {
         this.rangeStart = range == null ? 0 : range.startInclusive();
         this.rangeEnd = range == null ? Long.MAX_VALUE : range.endExclusive();
         this.limit = request.limit().isPresent() ? request.limit().getAsLong() : Long.MAX_VALUE;
-        this.rowGroups = rowGroups(fileReader.getRowGroups(), columnPaths(readSchema));
+        this.matches =
+                RowFilter.bind(
+                        new Schema(
+                                readColumns.stream()
+                                        .map(ParquetColumn::field)
+                                        .collect(Collectors.toList())),
+                        request.filters());
+        FilterPredicate predicate = ParquetPredicates.compile(request.filters());
+        this.filterApplied = predicate != null;
+        this.rowGroups = rowGroups(fileReader.getRowGroups(), columnPaths(readSchema), predicate);
         this.rowRangeApplied = range != null && indexedPartialRowGroups();
     }
 
@@ -106,6 +123,10 @@ final class ParquetBatchCursor implements BatchCursor {
      * Returns whether the requested row range is physically applied to every row group it touches.
      * It is not when a partly selected row group has no Offset Index and is sliced after reading.
      */
+    boolean filterApplied() {
+        return filterApplied;
+    }
+
     boolean rowRangeApplied() {
         return rowRangeApplied;
     }
@@ -129,16 +150,22 @@ final class ParquetBatchCursor implements BatchCursor {
                 int batchSize =
                         (int) Math.min(Math.min(rowsRemainingInGroup, BATCH_ROWS), limit - emitted);
                 Object[][] columns = new Object[outputIndexes.length][batchSize];
-                for (int index = 0; index < batchSize; index++) {
-                    Group group = rows.read();
-                    project(values(group), columns, index);
-                    emitted++;
+                int accepted = 0;
+                while (rowsRemainingInGroup > 0 && accepted < batchSize) {
+                    Object[] row = values(rows.read());
                     rowsRemainingInGroup--;
+                    if (matches.test(row)) project(row, columns, accepted++);
                 }
+                emitted += accepted;
                 if (rowsRemainingInGroup == 0) {
                     closePages();
                 }
-                current = batch(columns, batchSize);
+                if (accepted == 0) continue;
+                if (accepted < batchSize) {
+                    for (int i = 0; i < columns.length; i++)
+                        columns[i] = Arrays.copyOf(columns[i], accepted);
+                }
+                current = batch(columns, accepted);
                 if (emitted == limit) {
                     exhausted = true;
                     closeReader();
@@ -375,13 +402,17 @@ final class ParquetBatchCursor implements BatchCursor {
         return paths;
     }
 
-    private static List<BlockRange> rowGroups(List<BlockMetaData> blocks, Set<ColumnPath> paths) {
+    private static List<BlockRange> rowGroups(
+            List<BlockMetaData> blocks, Set<ColumnPath> paths, FilterPredicate predicate) {
         List<BlockRange> result = new ArrayList<>(blocks.size());
         long start = 0;
         for (int index = 0; index < blocks.size(); index++) {
             BlockMetaData block = blocks.get(index);
             long end = Math.addExact(start, block.getRowCount());
-            result.add(new BlockRange(index, start, end, true, hasOffsetIndex(block, paths)));
+            // Keep the original row coordinates even when earlier groups cannot match.
+            if (predicate == null || !StatisticsFilter.canDrop(predicate, block.getColumns())) {
+                result.add(new BlockRange(index, start, end, true, hasOffsetIndex(block, paths)));
+            }
             start = end;
         }
         return List.copyOf(result);

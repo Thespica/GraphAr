@@ -38,6 +38,7 @@ import org.apache.graphar.io.ReadCapability;
 import org.apache.graphar.io.ReadReport;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.ReadResult;
+import org.apache.graphar.io.RowFilter;
 import org.apache.graphar.io.Schema;
 import org.apache.graphar.storage.InputFile;
 import org.apache.graphar.storage.Storage;
@@ -63,6 +64,7 @@ public final class ParquetPhysicalReader implements PhysicalReader {
             Collections.unmodifiableSet(
                     EnumSet.of(
                             ReadCapability.PROJECTION,
+                            ReadCapability.FILTER,
                             ReadCapability.ROW_RANGE,
                             ReadCapability.LIMIT));
 
@@ -103,10 +105,6 @@ public final class ParquetPhysicalReader implements PhysicalReader {
     @Override
     public ReadResult read(ReadRequest request) throws IOException {
         Objects.requireNonNull(request, "request");
-        if (!request.filters().isEmpty()) {
-            throw new UnsupportedOperationException(
-                    "Parquet filter pushdown is not implemented; refusing semantic fallback.");
-        }
         InputFile inputFile =
                 Objects.requireNonNull(storage.inputFile(request.uri()), "storage inputFile");
         ParquetFileReader fileReader = null;
@@ -116,7 +114,8 @@ public final class ParquetPhysicalReader implements PhysicalReader {
             List<ParquetColumn> fileColumns = columns(fileSchema);
             Map<String, ParquetColumn> columnsByName = byName(fileColumns);
             List<ParquetColumn> outputColumns = outputColumns(request, fileColumns, columnsByName);
-            List<ParquetColumn> readColumns = readColumns(fileColumns, outputColumns);
+            List<ParquetColumn> readColumns =
+                    readColumns(fileColumns, outputColumns, RowFilter.columns(request.filters()));
             MessageType readSchema =
                     new MessageType(fileSchema.getName(), parquetTypes(readColumns));
             fileReader.setRequestedSchema(readSchema);
@@ -133,9 +132,12 @@ public final class ParquetPhysicalReader implements PhysicalReader {
                             request);
             fileReader = null;
             boolean rowRangeApplied = cursor.rowRangeApplied();
-            ReadReport report =
-                    new ReadReport(
-                            applied(request, rowRangeApplied), declined(request, rowRangeApplied));
+            Set<ReadCapability> pushed = applied(request, rowRangeApplied);
+            if (cursor.filterApplied()) pushed.add(ReadCapability.FILTER);
+            Set<ReadCapability> declined = EnumSet.noneOf(ReadCapability.class);
+            declined.addAll(request.requestedCapabilities());
+            declined.removeAll(pushed);
+            ReadReport report = new ReadReport(pushed, declined);
             return new ReadResult(request, cursor, report);
         } finally {
             if (fileReader != null) {
@@ -223,14 +225,17 @@ public final class ParquetPhysicalReader implements PhysicalReader {
     }
 
     private static List<ParquetColumn> readColumns(
-            List<ParquetColumn> fileColumns, List<ParquetColumn> outputColumns) {
+            List<ParquetColumn> fileColumns,
+            List<ParquetColumn> outputColumns,
+            Set<String> filters) {
         Map<String, ParquetColumn> needed = new LinkedHashMap<>();
         for (ParquetColumn column : outputColumns) {
             needed.put(column.field().name(), column);
         }
         List<ParquetColumn> result = new ArrayList<>();
         for (ParquetColumn column : fileColumns) {
-            if (needed.containsKey(column.field().name())) {
+            if (needed.containsKey(column.field().name())
+                    || filters.contains(column.field().name())) {
                 result.add(column);
             }
         }
@@ -265,13 +270,6 @@ public final class ParquetPhysicalReader implements PhysicalReader {
             applied.add(ReadCapability.LIMIT);
         }
         return applied;
-    }
-
-    private static Set<ReadCapability> declined(ReadRequest request, boolean rowRangeApplied) {
-        if (request.rowRange().isPresent() && !rowRangeApplied) {
-            return EnumSet.of(ReadCapability.ROW_RANGE);
-        }
-        return Collections.emptySet();
     }
 
     private static boolean isList(Type type) {

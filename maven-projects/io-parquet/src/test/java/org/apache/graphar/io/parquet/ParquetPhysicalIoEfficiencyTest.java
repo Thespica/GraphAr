@@ -32,7 +32,10 @@ import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnRef;
 import org.apache.graphar.io.ColumnType;
 import org.apache.graphar.io.Field;
+import org.apache.graphar.io.Filter;
+import org.apache.graphar.io.Literal;
 import org.apache.graphar.io.Projection;
+import org.apache.graphar.io.ReadCapability;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.ReadResult;
 import org.apache.graphar.io.RecordBatch;
@@ -117,6 +120,26 @@ public class ParquetPhysicalIoEfficiencyTest {
                             + " of "
                             + fileBytes,
                     read.bytes * 8L < fileBytes);
+
+            // The file has only non-negative IDs. A residual-only filter would read every page.
+            storage.resetInputCounters();
+            ReadResult pruned =
+                    new ParquetPhysicalReader(storage)
+                            .read(
+                                    ReadRequest.builder(uri)
+                                            .filters(
+                                                    List.of(
+                                                            Filter.lessThan(
+                                                                    ColumnRef.of("id"),
+                                                                    Literal.of(0L))))
+                                            .build());
+            try (BatchCursor cursor = pruned.cursor()) {
+                assertTrue(pruned.report().applied().contains(ReadCapability.FILTER));
+                assertTrue(!cursor.next());
+            }
+            assertTrue(
+                    "Pruned groups should only require metadata",
+                    storage.inputCounters().bytes * 8 < fileBytes);
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(directory);
