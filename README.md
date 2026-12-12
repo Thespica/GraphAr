@@ -429,14 +429,13 @@ implementation. See [GraphAr Java Library](./maven-projects/java) for
 details about the building of the Java library.
 
 ### The Java Library
-> [!NOTE]
-> The Java library is under development.
 
-Unlike java-FFI, the Java library will be implemented by pure java, which will contain different modules:
+The [Java SDK](./docs/libraries/java/java.md) reads, writes and validates GraphAr
+v1 graphs on Java 11. It supports Parquet, ORC and CSV on local or S3-compatible
+storage. The SDK builds independently of the legacy FastFFI binding and Spark.
 
-- **[java-info](./maven-projects/info)**: Responsible for parsing graphInfo (schema) from YAML files
-- **java-io-xxx**: Responsible for reading graph data from different storage formats (to be implemented)
-- **java-api-xxx**: Provides high level API for graph operations (to be implemented)
+See the [standalone Maven example and interoperability checks](./dev/java-sdk)
+to try vertex scans, neighbor lookups and dataset validation on the LDBC sample.
 
 ### The Python with PySpark Library
 

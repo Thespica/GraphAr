@@ -1,4 +1,7 @@
-# GraphAr Java (under development)
+# GraphAr Java FastFFI binding (deprecated)
+
+For new applications, use the [Java SDK and migration guide](../../docs/libraries/java/java.md).
+The instructions below describe the legacy C++ binding.
 
 This directory contains the code and build system for the GraphAr Java library which powered by [Alibaba-FastFFI](https://github.com/alibaba/fastFFI).
 

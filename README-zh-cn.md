@@ -215,13 +215,11 @@ GraphAr Java 库是通过绑定到 C++ 库（当前版本为v0.12.0）创建的�
 
 
 ### Java 库
-> [!NOTE]
-> Java 库正在开发中。
 
-Java 库将由纯 Java 开发，它将会包括下面的模块：
-- **[Java-Info](./maven-projects/info)**：负责从yaml文件中解析Graphinfo（schema）
-- **Java-io-XXX**：负责从不同存储格式读取图形数据（待实现）
-- **Java-Api-XXX**：为图形操作提供高级API（待实现）
+[Java SDK](./docs/libraries/java/java.md) 支持在 Java 11 上读取、写入和校验 GraphAr v1 数据集。
+它可以通过本地文件系统或 S3 兼容存储访问 Parquet、ORC 和 CSV 文件，构建时无需 FastFFI 或 Spark。
+
+[独立 Maven 示例和跨语言测试](./dev/java-sdk) 演示了如何用 LDBC 样例扫描顶点、查询邻居和校验数据集。
 
 ### Python（PySpark）库
 

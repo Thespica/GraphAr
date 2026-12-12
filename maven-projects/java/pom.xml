@@ -37,6 +37,8 @@
     <version>0.13.0.dev-SNAPSHOT</version>
 
     <name>java</name>
+    <description>Deprecated GraphAr FastFFI binding. Use the GraphAr Java SDK modules
+        graphar-info, graphar-reader and graphar-writer for new applications.</description>
 
     <properties>
         <native.library.name>java</native.library.name>
