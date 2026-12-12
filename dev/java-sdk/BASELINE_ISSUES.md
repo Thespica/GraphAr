@@ -81,3 +81,31 @@ mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl validator,storage-s3 -am packa
     -DskipTests > "$base/build.log" 2>&1
 grep -E 'warning: no @(param|return|throws)' "$base/build.log" | wc -l
 ```
+
+## Edge metadata builder regressions
+
+On the same `d844028` export, the six new `EdgeInfoTest` cases produced four
+assertion failures and two exceptions. All six pass after the fix. Each call
+to `EdgeInfoBuilder.build()` now constructs an independent snapshot from the
+builder's inputs.
+
+| Regression test | Behavior on `d844028` |
+| --- | --- |
+| `builderRetainsAddedPropertyGroupsOnReuse` | Calling `build()` twice changed the group list from `[id]` to `[]`. |
+| `builderAppendsEveryGroupToTheInitialGroupsInOrder` | Appending two groups to `[id]` kept only the last addition, losing `firstName_lastName_gender`. |
+| `builderKeepsPreviousLayoutsIndependent` | Adding a destination layout also changed the edge metadata returned by an earlier build. |
+| `builderAcceptsImmutableLayoutMaps` | Adding a layout to an initial `Map.of(...)` threw `UnsupportedOperationException` because the builder mutated the supplied map. |
+| `builderDerivesTheTripletFromCurrentTypes` | Changing the destination type to `city` still produced a triplet ending in `person`. |
+| `builderDerivesTheBaseUriFromTheCurrentPrefix` | Changing the prefix to `second/` raised a conflict with the previously derived URI `first/`. |
+
+To reproduce the comparison, copy only the updated test into a fresh export.
+The first Maven command is expected to fail.
+
+```bash
+base=$(mktemp -d)
+git archive d844028 maven-projects | tar -x -C "$base"
+test_file=maven-projects/info/src/test/java/org/apache/graphar/info/EdgeInfoTest.java
+cp "$test_file" "$base/$test_file"
+mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl info -Dtest='EdgeInfoTest#builder*' test
+mvn -B -ntp -f maven-projects/pom.xml -pl info -Dtest='EdgeInfoTest#builder*' test
+```
