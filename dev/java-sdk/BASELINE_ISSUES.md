@@ -1,11 +1,11 @@
 # Java SDK defects reproduced on the base revision
 
 The base revision was `66d644764cd315ca81d80e3a2680340b2b2c59d9`.
-I ran five test classes from this branch against an exported copy of that revision on JDK 11 and Maven 3.9.9.
-Of 25 tests, 9 failed assertions and 2 raised errors. All 25 pass on this branch.
-The tests were added during this work. The failures describe behavior already present at the base revision.
+The comparison ran five test classes from this branch against an exported copy of that revision on JDK 11 and Maven 3.9.9.
+Of 26 tests, 10 failed assertions and 2 raised errors. All 26 pass on this branch.
+The failing cases were added during this work. The failures describe behavior already present at the base revision.
 
-## Confirmed regressions covered by tests
+## Reproduced defects
 
 Each row is one failing case on the base revision. All are fixed on this branch.
 
@@ -13,6 +13,7 @@ Each row is one failing case on the base revision. All are fixed on this branch.
 | --- | --- | --- |
 | Vertex paths | A vertex prefix of `vertex/person` and group prefix of `name` resolved to `vertex/chunk1`. The last segments of both directories were lost. | `MetadataRegressionTest.treatsPrefixesAsDirectories` |
 | Property groups | Starting with one group and appending two dropped the first addition. Reusing the builder could also change the result. | `MetadataRegressionTest.builderKeepsEachAddedGroup` |
+| Column order | Appending a property rebuilt prior columns from an unordered lookup map. Starting with both possible orders of two fields demonstrated a reordering that could break CSV header matching. | `MetadataRegressionTest.appendingPropertyPreservesDeclaredColumnOrder` |
 | Empty types | Building a vertex with no property groups left a null group container. Accessing the groups threw a null pointer exception. | `MetadataRegressionTest.builderAllowsTypesWithoutProperties` |
 | Vertex labels | Adding a label to a builder changed the labels on a previously built vertex. | `MetadataRegressionTest.builtLabelsAreIndependentOfLaterAdditions` |
 | Metadata location | Saving to a local `file:` URI treated the full URI as a filesystem path. Reloading the intended file failed. The test includes a space and non-ASCII characters. | `MetadataCompatibilityTest.portableMetadataSurvivesLoadAndSave` |

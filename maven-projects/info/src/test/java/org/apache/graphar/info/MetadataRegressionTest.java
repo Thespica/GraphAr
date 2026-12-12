@@ -56,6 +56,19 @@ public class MetadataRegressionTest {
     }
 
     @Test
+    public void appendingPropertyPreservesDeclaredColumnOrder() {
+        Property id = new Property("id", DataType.INT64, true, false);
+        Property name = new Property("name", DataType.STRING, false, true);
+        Property score = new Property("score", DataType.DOUBLE, false, true);
+        for (List<Property> original : List.of(List.of(id, name), List.of(name, id))) {
+            PropertyGroup initial = new PropertyGroup(original, FileType.CSV, "fields/");
+            PropertyGroup appended = initial.addPropertyAsNew(score).orElseThrow();
+            assertEquals(
+                    List.of(original.get(0), original.get(1), score), appended.getPropertyList());
+        }
+    }
+
+    @Test
     public void treatsPrefixesAsDirectories() {
         PropertyGroup group = group("name");
         VertexInfo person = builder().addPropertyGroup(group).build();
