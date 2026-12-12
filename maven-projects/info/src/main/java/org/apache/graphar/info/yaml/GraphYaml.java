@@ -50,7 +50,11 @@ public class GraphYaml {
         return dumperOption;
     }
 
-    /** SnakeYAML retains object identity and traversal state while representing each document. */
+    /**
+     * SnakeYAML retains object identity and traversal state while representing each document.
+     *
+     * @return an independent representer for one YAML document
+     */
     public static Representer getRepresenter() {
         Representer representer =
                 new Representer(getDumperOptions()) {

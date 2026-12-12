@@ -71,12 +71,23 @@ public final class DatasetValidator {
         this.maxIssues = maxIssues;
     }
 
-    /** Loads metadata and payloads with the configured storage. */
+    /**
+     * Loads metadata and payloads with the configured storage.
+     *
+     * @param uri graph YAML URI
+     * @return located issues, up to the configured limit
+     */
     public ValidationReport validate(URI uri) {
         return validate(uri, new StorageGraphInfoLoader(storage));
     }
 
-    /** Loads the graph and reports missing or malformed metadata at its entry point. */
+    /**
+     * Loads the graph and reports missing or malformed metadata at its entry point.
+     *
+     * @param graphUri graph YAML URI
+     * @param loader metadata loader used for this graph
+     * @return located issues, up to the configured limit
+     */
     public ValidationReport validate(URI graphUri, GraphInfoLoader loader) {
         Objects.requireNonNull(graphUri);
         Objects.requireNonNull(loader);
@@ -90,7 +101,13 @@ public final class DatasetValidator {
         return validate(graph, graph.getBaseUri());
     }
 
-    /** Validates an already loaded schema against a specified dataset directory. */
+    /**
+     * Validates an already loaded schema against a specified dataset directory.
+     *
+     * @param graph previously loaded graph metadata
+     * @param directory dataset directory for relative paths
+     * @return located issues, up to the configured limit
+     */
     public ValidationReport validate(GraphInfo graph, URI directory) {
         Objects.requireNonNull(graph);
         Objects.requireNonNull(directory);

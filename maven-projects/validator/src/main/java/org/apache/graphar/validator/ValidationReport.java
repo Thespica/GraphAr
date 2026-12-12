@@ -38,7 +38,7 @@ public final class ValidationReport {
     public List<ValidationIssue> issues() {
         return issues;
     }
-    /** Whether the validator stopped early after reaching its issue limit. */
+    /** @return whether validation stopped at the configured issue limit */
     public boolean truncated() {
         return truncated;
     }

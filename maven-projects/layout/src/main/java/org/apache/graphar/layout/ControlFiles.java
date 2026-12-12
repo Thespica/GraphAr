@@ -55,7 +55,14 @@ public final class ControlFiles {
         return value;
     }
 
-    /** Creates a new count file. A failed or repeated write must never replace existing data. */
+    /**
+     * Creates a new count file. A failed or repeated write must never replace existing data.
+     *
+     * @param storage storage containing the dataset
+     * @param uri destination for the eight-byte file
+     * @param count nonnegative number of records
+     * @throws IOException if the target exists or cannot be written
+     */
     public static void writeCount(Storage storage, URI uri, long count) throws IOException {
         if (count < 0) throw new IllegalArgumentException("Negative count for " + uri);
         ByteBuffer bytes = ByteBuffer.allocate(INT64_BYTES).order(ByteOrder.LITTLE_ENDIAN);

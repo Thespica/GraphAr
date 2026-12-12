@@ -70,7 +70,11 @@ public final class ParquetPhysicalWriter implements PhysicalWriter {
         }
     }
 
-    /** Creates a writer that resolves every output URI through {@code storage}. */
+    /**
+     * Creates a writer that resolves every output URI through {@code storage}.
+     *
+     * @param storage storage used to create the output files
+     */
     public ParquetPhysicalWriter(Storage storage) {
         this.storage = Objects.requireNonNull(storage, "storage");
     }

@@ -36,19 +36,22 @@ public final class WriteStatistics {
         this.chunks = chunks;
     }
 
-    /** Published graph YAML. */
+    /** @return the published graph YAML URI */
     public URI graphUri() {
         return graphUri;
     }
-    /** Number of vertices by type. */
+
+    /** @return logical vertex counts by type */
     public Map<String, Long> vertexCounts() {
         return vertices;
     }
-    /** Number of edges by concatenated triplet. */
+
+    /** @return logical edge counts by concatenated triplet */
     public Map<String, Long> edgeCounts() {
         return edges;
     }
-    /** Number of physical payload files, including offsets and properties. */
+
+    /** @return number of physical payload files, including offsets and properties */
     public long chunkCount() {
         return chunks;
     }

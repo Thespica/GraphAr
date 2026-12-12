@@ -275,7 +275,12 @@ public class VertexInfo {
         return directory(getPropertyGroupUri(propertyGroup)).resolve("chunk" + chunkIndex);
     }
 
-    /** Returns the boolean label matrix for one vertex chunk. */
+    /**
+     * Returns the boolean label matrix for one vertex chunk.
+     *
+     * @param chunkIndex zero-based vertex chunk number
+     * @return the label file URI relative to the graph prefix
+     */
     public URI getLabelChunkUri(long chunkIndex) {
         if (chunkIndex < 0) throw new IllegalArgumentException("Negative label chunk index");
         return directory(getBaseUri()).resolve("labels/chunk" + chunkIndex);

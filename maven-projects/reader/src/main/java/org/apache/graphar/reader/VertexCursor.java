@@ -75,12 +75,17 @@ public final class VertexCursor implements Closeable {
                         storage, root.resolve(info.getVerticesNumFileUri()));
     }
 
-    /** Returns the declared number of vertices, including isolated vertices. */
+    /** @return the declared vertex count, including isolated vertices */
     public long vertexCount() {
         return count;
     }
 
-    /** Advances to the next vertex, closing exhausted property groups on chunk boundaries. */
+    /**
+     * Advances to the next vertex, closing exhausted property groups on chunk boundaries.
+     *
+     * @return whether a vertex is available
+     * @throws IOException if a selected chunk cannot be read
+     */
     public boolean next() throws IOException {
         try {
             return advance();
@@ -134,19 +139,19 @@ public final class VertexCursor implements Closeable {
         return true;
     }
 
-    /** Returns the current internal ID, independent of any user-defined primary key. */
+    /** @return the current internal ID, independent of any user-defined primary key */
     public long id() {
         requireCurrent();
         return nextId - 1;
     }
 
-    /** Returns the selected values of this vertex, including nulls. */
+    /** @return the selected values of this vertex, including nulls */
     public Map<String, Object> properties() {
         requireCurrent();
         return current;
     }
 
-    /** Returns labels for this vertex, or an empty set if labels were omitted. */
+    /** @return labels for this vertex, or an empty set if labels were omitted */
     public Set<String> labels() {
         requireCurrent();
         return labels;

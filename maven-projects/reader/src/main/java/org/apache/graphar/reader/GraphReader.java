@@ -60,7 +60,15 @@ public final class GraphReader {
                 Objects.requireNonNull(physicalReader, "Physical reader cannot be null.");
     }
 
-    /** Opens the graph using the same local or remote storage for metadata and data files. */
+    /**
+     * Opens the graph using the same local or remote storage for metadata and data files.
+     *
+     * @param uri graph YAML URI
+     * @param storage storage used for metadata and counts
+     * @param reader physical reader for payload files
+     * @return the opened graph
+     * @throws IOException if the metadata cannot be read
+     */
     public static GraphReader open(URI uri, Storage storage, PhysicalReader reader)
             throws IOException {
         return open(uri, new StorageGraphInfoLoader(storage), storage, reader);
@@ -98,7 +106,13 @@ public final class GraphReader {
         return graphInfo;
     }
 
-    /** Scans every declared property of a vertex type, in internal ID order. */
+    /**
+     * Scans every declared property of a vertex type, in internal ID order.
+     *
+     * @param type declared vertex type
+     * @return a cursor positioned before the first vertex
+     * @throws IOException if the vertex count cannot be read
+     */
     public VertexCursor scanVertices(String type) throws IOException {
         return scanVertices(
                 type,
@@ -111,13 +125,26 @@ public final class GraphReader {
 
     /**
      * Scans selected vertex properties. An empty projection visits IDs without opening payloads.
+     *
+     * @param type declared vertex type
+     * @param properties property names to read, possibly empty
+     * @return a cursor positioned before the first vertex
+     * @throws IOException if the vertex count cannot be read
      */
     public VertexCursor scanVertices(String type, Collection<String> properties)
             throws IOException {
         return scanVertices(type, properties, false);
     }
 
-    /** Selects vertex properties and optionally reads the row-aligned label matrix. */
+    /**
+     * Selects vertex properties and optionally reads the row-aligned label matrix.
+     *
+     * @param type declared vertex type
+     * @param properties property names to read, possibly empty
+     * @param includeLabels whether to open the label chunks
+     * @return a cursor positioned before the first vertex
+     * @throws IOException if the vertex count cannot be read
+     */
     public VertexCursor scanVertices(
             String type, Collection<String> properties, boolean includeLabels) throws IOException {
         return new VertexCursor(
@@ -145,7 +172,15 @@ public final class GraphReader {
                 physicalReader);
     }
 
-    /** Opens any declared source- or destination-aligned adjacency layout. */
+    /**
+     * Opens any declared source- or destination-aligned adjacency layout.
+     *
+     * @param srcType source vertex type
+     * @param edgeType edge type
+     * @param dstType destination vertex type
+     * @param layout declared adjacency layout
+     * @return a reader aligned with the requested endpoint
+     */
     public EdgeReader edge(String srcType, String edgeType, String dstType, AdjListType layout) {
         return new EdgeReader(
                 graphInfo.getEdgeInfo(srcType, edgeType, dstType),

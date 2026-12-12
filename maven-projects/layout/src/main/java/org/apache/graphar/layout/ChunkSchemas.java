@@ -43,7 +43,12 @@ public final class ChunkSchemas {
         return new Field(name, ColumnType.of(ColumnType.Kind.INT64), false);
     }
 
-    /** One boolean column per label, aligned by vertex position without an index column. */
+    /**
+     * One boolean column per label, aligned by vertex position without an index column.
+     *
+     * @param vertex vertex type declaring the labels
+     * @return fields in declaration order
+     */
     public static Schema labels(VertexInfo vertex) {
         List<Field> fields = new ArrayList<>();
         for (String label : vertex.getLabels()) {
@@ -52,7 +57,13 @@ public final class ChunkSchemas {
         return new Schema(fields);
     }
 
-    /** Full physical schema of a group, including the internal vertex index for vertex chunks. */
+    /**
+     * Full physical schema of a group, including the internal vertex index for vertex chunks.
+     *
+     * @param group property group to encode
+     * @param vertex whether to prepend the internal vertex index
+     * @return physical fields in file order
+     */
     public static Schema properties(PropertyGroup group, boolean vertex) {
         List<Field> fields = new ArrayList<>();
         if (vertex) fields.add(id(GeneralParams.vertexIndexCol));

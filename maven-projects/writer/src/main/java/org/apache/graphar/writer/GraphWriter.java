@@ -70,7 +70,15 @@ public final class GraphWriter {
     private final Map<String, Long> edges = new LinkedHashMap<>();
     private boolean closed;
 
-    /** Creates a dataset using a physical writer which declares its GraphAr file type. */
+    /**
+     * Creates a dataset using a physical writer which declares its GraphAr file type.
+     *
+     * @param schema vertex, edge and chunk definitions
+     * @param directory new dataset directory with an absolute URI
+     * @param storage storage used for metadata and count files
+     * @param writer physical writer for payloads on the same storage
+     * @throws IOException if the graph already exists or its path cannot be checked
+     */
     public GraphWriter(GraphInfo schema, URI directory, Storage storage, PhysicalWriter writer)
             throws IOException {
         this(
@@ -91,6 +99,11 @@ public final class GraphWriter {
      * prefix. Chunk sizes, file format and adjacency layouts come from the schema.
      *
      * @param format file type implemented by the supplied physical writer
+     * @param schema vertex, edge and chunk definitions
+     * @param directory new dataset directory with an absolute URI
+     * @param storage storage used for metadata and count files
+     * @param writer physical writer for payloads on the same storage
+     * @throws IOException if the graph already exists or its path cannot be checked
      */
     public GraphWriter(
             GraphInfo schema,
@@ -115,7 +128,13 @@ public final class GraphWriter {
         if (storage.exists(graphUri)) throw new IOException("Graph already exists: " + graphUri);
     }
 
-    /** Writes a vertex type once. Maps use property names; missing nullable values become null. */
+    /**
+     * Writes a vertex type once. Omitted nullable properties become null.
+     *
+     * @param type declared vertex type
+     * @param records property maps in internal ID order, optionally including {@link #LABELS}
+     * @throws IOException if a chunk or count cannot be written
+     */
     public void writeVertices(String type, Iterable<? extends Map<String, ?>> records)
             throws IOException {
         requireOpen();
@@ -165,13 +184,30 @@ public final class GraphWriter {
         }
     }
 
-    /** Streams an already ordered edge type into its single declared layout. */
+    /**
+     * Streams an already ordered edge type into its single declared layout.
+     *
+     * @param src source vertex type
+     * @param type edge type
+     * @param dst destination vertex type
+     * @param records edges referencing internal vertex IDs
+     * @throws IOException if a chunk or count cannot be written
+     */
     public void writeEdges(String src, String type, String dst, Iterable<EdgeRecord> records)
             throws IOException {
         writeEdges(src, type, dst, records, EdgeOrder.PRESORTED);
     }
 
-    /** Writes one edge type after both endpoint types have been written. */
+    /**
+     * Writes one edge type after both endpoint types have been written.
+     *
+     * @param src source vertex type
+     * @param type edge type
+     * @param dst destination vertex type
+     * @param records edges referencing internal vertex IDs
+     * @param order input ordering and memory policy
+     * @throws IOException if a chunk or count cannot be written
+     */
     public void writeEdges(
             String src, String type, String dst, Iterable<EdgeRecord> records, EdgeOrder order)
             throws IOException {
@@ -224,6 +260,9 @@ public final class GraphWriter {
     /**
      * Publishes metadata only once, after all declared types have been supplied, including empty
      * ones.
+     *
+     * @return the graph URI and physical and logical counts
+     * @throws IOException if the metadata cannot be written
      */
     public WriteStatistics finish() throws IOException {
         requireOpen();

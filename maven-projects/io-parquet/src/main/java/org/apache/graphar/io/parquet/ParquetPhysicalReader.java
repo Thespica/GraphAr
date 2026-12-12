@@ -74,6 +74,8 @@ public final class ParquetPhysicalReader implements PhysicalReader {
     /**
      * Creates a reader that resolves each request URI through {@code storage} and parses the footer
      * of every file it opens.
+     *
+     * @param storage storage containing the input files
      */
     public ParquetPhysicalReader(Storage storage) {
         this(storage, 0);
