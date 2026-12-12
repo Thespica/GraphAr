@@ -118,6 +118,48 @@ resolve from the new graph YAML. Explicit absolute child references keep their
 original destinations. Use `setStoreUri` to redirect those references before
 saving. Copying metadata alone leaves the payload prefix unchanged.
 
+### Split a scan across workers
+
+Use `graph.vertexSplits(type, maxSplits)` and `edgeReader.splits(maxSplits)`
+to divide a scan into consecutive ranges. Set `maxSplits` to a positive limit
+and keep the dataset unchanged until all workers finish.
+Planning reads only the relevant vertex count. Each
+`org.apache.graphar.core.ChunkRange` includes `begin()` and excludes `end()`.
+The sample has ten person chunks, so a limit of three produces `[0, 4)`,
+`[4, 7)` and `[7, 10)`. An empty vertex type produces no ranges.
+
+The following loops use the `graph` opened above. For parallel execution,
+submit each loop body to a worker. Each worker owns its cursor. Share a
+reader across workers only when its storage and physical reader support
+concurrent reads.
+
+```java
+for (var chunks : graph.vertexSplits("person", 3)) {
+    try (VertexCursor vertices = graph.scanVertices("person", chunks, List.of("id"))) {
+        while (vertices.next()) {
+            System.out.println(vertices.id() + " " + vertices.properties());
+        }
+    }
+}
+var knows = graph.edge("person", "knows", "person");
+for (var partitions : knows.splits(3)) {
+    try (EdgeCursor edges = knows.scanEdges(partitions, List.of("creationDate"))) {
+        while (edges.next()) {
+            System.out.println(edges.edge().source() + " " + edges.edge().properties());
+        }
+    }
+}
+```
+
+Vertex IDs retain their original values and `vertexCount()` reports the
+total for the type. Pass `true` after the projection to include labels.
+For edges, each partition corresponds to one chunk of aligned source or
+destination vertices. It may contain zero or many edge chunks. The planner
+balances partition counts, so the number of edges per worker can vary.
+Choose one adjacency layout per edge type to avoid reading the same edges
+through multiple layouts. Concatenating the results in range order reproduces
+the full scan of that layout.
+
 ## Write and validate a graph
 
 This example reuses the sample's schema, including chunk sizes, property groups

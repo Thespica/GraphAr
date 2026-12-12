@@ -101,6 +101,24 @@ public class EdgeReader {
     }
 
     /**
+     * Divides the layout into consecutive ranges of aligned vertex partitions. Only the vertex
+     * count is read during planning. A partition includes every edge chunk for its vertex chunk and
+     * can be empty. Ranges balance the number of partitions so edge counts may vary.
+     *
+     * @param maxSplits positive upper bound on the number of ranges
+     * @return disjoint partition ranges in layout order, or an empty list for zero vertices
+     * @throws IllegalArgumentException if maxSplits is not positive
+     * @throws IOException if the aligned vertex count cannot be read
+     */
+    public List<ChunkRange> splits(int maxSplits) throws IOException {
+        return new ScanSplits(partitionCount(), maxSplits);
+    }
+
+    private long partitionCount() throws IOException {
+        return ChunkMath.chunkCount(vertexCount(), vertexChunkSize);
+    }
+
+    /**
      * Returns the number of edges, summed over the edge count file of every partition.
      *
      * @return the edge count
@@ -108,7 +126,7 @@ public class EdgeReader {
      */
     public long edgeCount() throws IOException {
         long total = 0;
-        long partitions = ChunkMath.chunkCount(vertexCount(), vertexChunkSize);
+        long partitions = partitionCount();
         for (long index = 0; index < partitions; index++) {
             total = Math.addExact(total, partitionEdgeCount(index));
         }
@@ -170,18 +188,39 @@ public class EdgeReader {
      * @throws IOException if a count file cannot be read
      */
     public EdgeCursor scanEdges(Collection<String> properties) throws IOException {
+        return openEdges(null, properties);
+    }
+
+    /**
+     * Scans the edges and selected properties of a range from {@link #splits}. Each partition is
+     * identified by the chunk index of its aligned vertices. The cursor opens edge count files
+     * lazily and reads no data outside the selected partitions.
+     *
+     * @param partitions half-open range of aligned vertex partition indexes
+     * @param properties property names to read, possibly empty
+     * @return an independent cursor in adjacency order
+     * @throws IllegalArgumentException if the range exceeds the declared partition count
+     * @throws IOException if the aligned vertex count cannot be read
+     */
+    public EdgeCursor scanEdges(ChunkRange partitions, Collection<String> properties)
+            throws IOException {
+        return openEdges(Objects.requireNonNull(partitions), properties);
+    }
+
+    private EdgeCursor openEdges(ChunkRange partitions, Collection<String> properties)
+            throws IOException {
         List<PropertySelection> selections =
                 PropertySelection.select(edgeInfo.getPropertyGroups(), properties);
-        long partitions = ChunkMath.chunkCount(vertexCount(), vertexChunkSize);
+        ChunkRange selected = ScanSplits.resolve(partitions, partitionCount());
         EdgeCursor.Segments scan =
                 new EdgeCursor.Segments() {
-                    private long partition;
+                    private long partition = selected.begin();
                     private EdgeCursor.Segments current = () -> null;
 
                     @Override
                     public EdgeCursor.Segment next() throws IOException {
                         EdgeCursor.Segment next;
-                        while ((next = current.next()) == null && partition < partitions) {
+                        while ((next = current.next()) == null && partition < selected.end()) {
                             long count = partitionEdgeCount(partition);
                             current = segments(partition++, EdgeRange.fromOffsets(0, count));
                         }

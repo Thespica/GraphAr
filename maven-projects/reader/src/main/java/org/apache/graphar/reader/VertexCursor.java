@@ -23,20 +23,19 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.graphar.core.ChunkMath;
+import org.apache.graphar.core.ChunkRange;
 import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RowRange;
 import org.apache.graphar.layout.ChunkSchemas;
-import org.apache.graphar.layout.ControlFiles;
-import org.apache.graphar.storage.Storage;
 
 /**
  * Streams one vertex type in internal ID order. Only the projected groups of the current chunk are
@@ -48,6 +47,7 @@ public final class VertexCursor implements Closeable {
     private final PhysicalReader reader;
     private final List<PropertySelection> selections;
     private final long count;
+    private final long endId;
     private final List<String> labelNames;
     private Set<String> labels = Set.of();
     private long nextId;
@@ -57,25 +57,27 @@ public final class VertexCursor implements Closeable {
 
     VertexCursor(
             VertexInfo info,
-            Collection<String> properties,
+            List<PropertySelection> selections,
             boolean includeLabels,
             URI root,
-            Storage storage,
-            PhysicalReader reader)
-            throws IOException {
+            PhysicalReader reader,
+            long count,
+            ChunkRange chunks) {
         this.info = info;
         this.root = root;
         this.labelNames = includeLabels ? info.getLabels() : List.of();
         this.reader = reader;
-        this.selections = PropertySelection.select(info.getPropertyGroups(), properties);
-        if (info.getChunkSize() <= 0)
-            throw new IllegalArgumentException("Invalid vertex chunk size");
-        this.count =
-                ControlFiles.readNonNegativeLong(
-                        storage, root.resolve(info.getVerticesNumFileUri()));
+        this.selections = selections;
+        this.count = count;
+        long size = info.getChunkSize();
+        long total = ChunkMath.chunkCount(count, size);
+        ChunkRange selected = ScanSplits.resolve(chunks, total);
+        // The exclusive boundary of a partial last chunk can overflow a long if multiplied.
+        this.nextId = selected.begin() == total ? count : selected.begin() * size;
+        this.endId = selected.end() == total ? count : selected.end() * size;
     }
 
-    /** @return the declared vertex count, including isolated vertices */
+    /** @return the declared vertex count for the entire type, even on a partial scan */
     public long vertexCount() {
         return count;
     }
@@ -102,7 +104,7 @@ public final class VertexCursor implements Closeable {
     private boolean advance() throws IOException {
         current = null;
         if (closed) return false;
-        if (nextId == count || nextId % info.getChunkSize() == 0) {
+        if (nextId == endId || nextId % info.getChunkSize() == 0) {
             if (rows != null) {
                 // One more advance checks for excess rows returned by a backend.
                 try (AlignedRows previous = rows) {
@@ -110,7 +112,7 @@ public final class VertexCursor implements Closeable {
                     previous.next();
                 }
             }
-            if (nextId == count) {
+            if (nextId == endId) {
                 close();
                 return false;
             }
@@ -165,7 +167,7 @@ public final class VertexCursor implements Closeable {
     private AlignedRows openChunk() throws IOException {
         long chunk = nextId / info.getChunkSize();
         List<ReadRequest> requests = new ArrayList<>();
-        RowRange range = new RowRange(0, Math.min(count - nextId, info.getChunkSize()));
+        RowRange range = new RowRange(0, Math.min(endId - nextId, info.getChunkSize()));
         for (PropertySelection selection : selections) {
             URI path = info.getPropertyGroupChunkUri(selection.group, chunk);
             requests.add(

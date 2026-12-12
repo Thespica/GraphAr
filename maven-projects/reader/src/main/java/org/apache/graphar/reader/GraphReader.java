@@ -22,12 +22,17 @@ package org.apache.graphar.reader;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.apache.graphar.core.ChunkMath;
+import org.apache.graphar.core.ChunkRange;
 import org.apache.graphar.info.GraphInfo;
+import org.apache.graphar.info.VertexInfo;
 import org.apache.graphar.info.loader.GraphInfoLoader;
 import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.io.PhysicalReader;
+import org.apache.graphar.layout.ControlFiles;
 import org.apache.graphar.layout.StorageGraphInfoLoader;
 import org.apache.graphar.storage.Storage;
 
@@ -107,6 +112,29 @@ public final class GraphReader {
     }
 
     /**
+     * Divides a vertex type into consecutive ranges of whole vertex chunks. Planning reads only the
+     * vertex count. Each range can be scanned independently on the same immutable dataset.
+     *
+     * @param type declared vertex type
+     * @param maxSplits positive upper bound on the number of ranges
+     * @return disjoint ranges in ID order, or an empty list for an empty vertex type
+     * @throws IllegalArgumentException if maxSplits is not positive
+     * @throws IOException if the vertex count cannot be read
+     */
+    public List<ChunkRange> vertexSplits(String type, int maxSplits) throws IOException {
+        VertexInfo info = graphInfo.getVertexInfo(type);
+        return new ScanSplits(
+                ChunkMath.chunkCount(vertexCount(info), info.getChunkSize()), maxSplits);
+    }
+
+    private long vertexCount(VertexInfo info) throws IOException {
+        if (info.getChunkSize() <= 0)
+            throw new IllegalArgumentException("Invalid vertex chunk size");
+        return ControlFiles.readNonNegativeLong(
+                storage, datasetRoot.resolve(info.getVerticesNumFileUri()));
+    }
+
+    /**
      * Scans every declared property of a vertex type, in internal ID order.
      *
      * @param type declared vertex type
@@ -147,13 +175,51 @@ public final class GraphReader {
      */
     public VertexCursor scanVertices(
             String type, Collection<String> properties, boolean includeLabels) throws IOException {
+        return openVertices(type, null, properties, includeLabels);
+    }
+
+    /**
+     * Scans selected properties in a range from {@link #vertexSplits}. Internal IDs keep their
+     * original values. An empty projection reads only IDs.
+     *
+     * @param type declared vertex type
+     * @param chunks half-open range of vertex chunk indexes
+     * @param properties property names to read, possibly empty
+     * @return an independent cursor over the selected chunks
+     * @throws IllegalArgumentException if the range exceeds the declared chunk count
+     * @throws IOException if the vertex count cannot be read
+     */
+    public VertexCursor scanVertices(String type, ChunkRange chunks, Collection<String> properties)
+            throws IOException {
+        return scanVertices(type, chunks, properties, false);
+    }
+
+    /**
+     * Reads a range of vertex chunks with optional row-aligned labels.
+     *
+     * @param type declared vertex type
+     * @param chunks half-open range of vertex chunk indexes
+     * @param properties property names to read, possibly empty
+     * @param includeLabels whether to open the label chunks
+     * @return an independent cursor over the selected chunks
+     * @throws IllegalArgumentException if the range exceeds the declared chunk count
+     * @throws IOException if the vertex count cannot be read
+     */
+    public VertexCursor scanVertices(
+            String type, ChunkRange chunks, Collection<String> properties, boolean includeLabels)
+            throws IOException {
+        return openVertices(type, Objects.requireNonNull(chunks), properties, includeLabels);
+    }
+
+    private VertexCursor openVertices(
+            String type, ChunkRange chunks, Collection<String> properties, boolean includeLabels)
+            throws IOException {
+        VertexInfo info = graphInfo.getVertexInfo(type);
+        List<PropertySelection> selections =
+                PropertySelection.select(info.getPropertyGroups(), properties);
+        long count = vertexCount(info);
         return new VertexCursor(
-                graphInfo.getVertexInfo(type),
-                properties,
-                includeLabels,
-                datasetRoot,
-                storage,
-                physicalReader);
+                info, selections, includeLabels, datasetRoot, physicalReader, count, chunks);
     }
 
     /**
