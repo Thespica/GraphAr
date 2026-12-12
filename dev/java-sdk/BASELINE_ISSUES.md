@@ -55,3 +55,29 @@ mvn -f maven-projects/pom.xml -pl info,io-parquet -am test \
 
 - The C++ Python binding used for the compatibility run (`graphar 0.13.0.dev1`) returned empty labels for the YAML flow sequence `[customer, supplier]`. It preserved both labels with block sequences. The shared fixture and Java dumper use block sequences. No C++ code was changed. This observation applies to the tested binary.
 - The new graph writer now checks that a built-in backend agrees with the requested file type before opening output. The new validator checks required fields, projected names and column types. These checks concern code introduced on this branch.
+
+## Findings before adding split scans
+
+The split scan work started at `d844028d5274268a28bd99b75b0395d84d8207a4`.
+These observations are separate from the earlier regression test comparison.
+
+- **Reader test license header, fixed.** Lines 5 and 8 of
+  `OrderedSourceNeighborsTest.java` contained `FIXTUREright ownership` and
+  `obtain a FIXTURE`. Revision `20abf4c` introduced both substitutions.
+  The standard ASF wording has been restored.
+- **Javadoc warnings, open.** A fresh export built successfully with JDK 11
+  and Maven 3.9.9. Javadoc reported 164 missing `@param`, `@return` or
+  `@throws` tags across `info` (5), `storage-api` (36), `io-api` (100),
+  `storage-s3` (3) and `core` (20). These counts reflect the warnings printed
+  by the build. Javadoc limits the number it displays for each module.
+
+Run from the repository root to reproduce both observations.
+
+```bash
+git grep -n -e 'FIXTUREright' -e 'obtain a FIXTURE' d844028 -- maven-projects/reader
+base=$(mktemp -d)
+git archive d844028 maven-projects | tar -x -C "$base"
+mvn -B -ntp -f "$base/maven-projects/pom.xml" -pl validator,storage-s3 -am package \
+    -DskipTests > "$base/build.log" 2>&1
+grep -E 'warning: no @(param|return|throws)' "$base/build.log" | wc -l
+```
