@@ -2,7 +2,7 @@
 
 The base revision was `66d644764cd315ca81d80e3a2680340b2b2c59d9`.
 The comparison ran five test classes from this branch against an exported copy of that revision on JDK 11 and Maven 3.9.9.
-Of 26 tests, 10 failed assertions and 2 raised errors. All 26 pass on this branch.
+Of 27 tests, 11 failed assertions and 2 raised errors. All 27 pass on this branch.
 The failing cases were added during this work. The failures describe behavior already present at the base revision.
 
 ## Reproduced defects
@@ -16,6 +16,7 @@ Each row is one failing case on the base revision. All are fixed on this branch.
 | Column order | Appending a property rebuilt prior columns from an unordered lookup map. Starting with both possible orders of two fields demonstrated a reordering that could break CSV header matching. | `MetadataRegressionTest.appendingPropertyPreservesDeclaredColumnOrder` |
 | Empty types | Building a vertex with no property groups left a null group container. Accessing the groups threw a null pointer exception. | `MetadataRegressionTest.builderAllowsTypesWithoutProperties` |
 | Vertex labels | Adding a label to a builder changed the labels on a previously built vertex. | `MetadataRegressionTest.builtLabelsAreIndependentOfLaterAdditions` |
+| Saving a copy | A loader expanded relative metadata references into absolute source paths. Saving into another directory rewrote the original child instead of copying it. The reproduction uses disposable input files and compares the original bytes. The loader now retains the references as declared. | `MetadataRegressionTest.savingLoadedGraphKeepsRelativeChildrenAndLeavesSourceUntouched` |
 | Metadata location | Saving to a local `file:` URI treated the full URI as a filesystem path. Reloading the intended file failed. The test includes a space and non-ASCII characters. | `MetadataCompatibilityTest.portableMetadataSurvivesLoadAndSave` |
 | Stream loader | A successful YAML load left its input stream open. | `MetadataRegressionTest.streamLoaderClosesInput` |
 | Reader loader | Malformed YAML left the supplied reader open. | `MetadataRegressionTest.readerLoaderClosesMalformedInput` |

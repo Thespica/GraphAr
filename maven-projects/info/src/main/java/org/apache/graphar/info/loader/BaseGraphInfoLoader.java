@@ -49,17 +49,18 @@ public abstract class BaseGraphInfoLoader implements GraphInfoLoader {
             defaultBaseUri = baseUri.resolve(graphYaml.getPrefix());
         }
 
-        // load vertices
+        // Resolve only for reading. Keeping relative child references allows a later save to
+        // target the new metadata directory without rewriting any of the source files.
         Map<URI, VertexInfo> vertexInfos = new TreeMap<>();
         for (String vertexYamlPath : graphYaml.getVertices()) {
             URI vertexInfoUri = baseUri.resolve(vertexYamlPath);
-            vertexInfos.put(vertexInfoUri, loadVertexInfo(vertexInfoUri));
+            vertexInfos.put(URI.create(vertexYamlPath), loadVertexInfo(vertexInfoUri));
         }
         // load edges
         Map<URI, EdgeInfo> edgeInfos = new TreeMap<>();
         for (String edgeYamlPath : graphYaml.getEdges()) {
             URI edgeInfoUri = baseUri.resolve(edgeYamlPath);
-            edgeInfos.put(edgeInfoUri, loadEdgeInfo(edgeInfoUri));
+            edgeInfos.put(URI.create(edgeYamlPath), loadEdgeInfo(edgeInfoUri));
         }
         return new GraphInfo(
                 graphYaml.getName(),

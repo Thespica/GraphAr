@@ -113,6 +113,11 @@ always use internal IDs.
   Unordered lookups scan the aligned vertex partition. `EdgeCursor.reports()`
   retains the physical read reports of opened edge chunks.
 
+When copying metadata with `GraphInfoSaver`, relative vertex and edge references
+resolve from the new graph YAML. Explicit absolute child references keep their
+original destinations. Use `setStoreUri` to redirect those references before
+saving. Copying metadata alone leaves the payload prefix unchanged.
+
 ## Write and validate a graph
 
 This example reuses the sample's schema, including chunk sizes, property groups

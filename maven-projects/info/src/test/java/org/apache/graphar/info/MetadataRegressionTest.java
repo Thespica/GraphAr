@@ -29,16 +29,23 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.graphar.info.loader.ReaderGraphInfoLoader;
 import org.apache.graphar.info.loader.StreamGraphInfoLoader;
+import org.apache.graphar.info.loader.impl.LocalFileSystemStringGraphInfoLoader;
 import org.apache.graphar.info.saver.BaseGraphInfoSaver;
+import org.apache.graphar.info.saver.impl.LocalFileSystemYamlGraphSaver;
 import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.info.type.FileType;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class MetadataRegressionTest {
+    @Rule public final TemporaryFolder temp = new TemporaryFolder();
     private static final URI GRAPH = URI.create("graph.yml");
     private static final String EMPTY = "name: example\nversion: gar/v1\n";
 
@@ -53,6 +60,30 @@ public class MetadataRegressionTest {
                 .baseUri("vertex/person")
                 .chunkSize(10)
                 .version("gar/v1");
+    }
+
+    @Test
+    public void savingLoadedGraphKeepsRelativeChildrenAndLeavesSourceUntouched() throws Exception {
+        Path source = temp.newFolder("source").toPath();
+        Path copy = temp.newFolder("copy").toPath();
+        Path fixture = Path.of("src/test/resources/compatibility");
+        String name = "metadata.graph.yml";
+        String child = "person.vertex.yml";
+        Files.copy(fixture.resolve(name), source.resolve(name));
+        Files.copy(fixture.resolve(child), source.resolve(child));
+        String before = Files.readString(source.resolve(child));
+        LocalFileSystemStringGraphInfoLoader loader = new LocalFileSystemStringGraphInfoLoader();
+        // Use absolute filesystem paths with no scheme to isolate child path handling.
+        GraphInfo graph =
+                loader.loadGraphInfo(new URI(null, null, source.resolve(name).toString(), null));
+        new LocalFileSystemYamlGraphSaver()
+                .save(new URI(null, null, copy.resolve(name).toString(), null), graph);
+        assertTrue(
+                "Saving a copy must preserve the source YAML",
+                before.equals(Files.readString(source.resolve(child))));
+        assertTrue(Files.isRegularFile(copy.resolve(child)));
+        assertEquals(
+                graph.getLabels(), loader.loadGraphInfo(copy.resolve(name).toUri()).getLabels());
     }
 
     @Test
