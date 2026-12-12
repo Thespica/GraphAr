@@ -30,6 +30,7 @@ import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,8 @@ import org.apache.graphar.info.type.AdjListType;
 import org.apache.graphar.info.type.DataType;
 import org.apache.graphar.info.type.FileType;
 import org.apache.graphar.io.BatchCursor;
+import org.apache.graphar.io.ColumnType;
+import org.apache.graphar.io.Field;
 import org.apache.graphar.io.ReadRequest;
 import org.apache.graphar.io.RecordBatch;
 import org.apache.graphar.io.RecordBatches;
@@ -237,6 +240,28 @@ public class DatasetValidatorTest {
     }
 
     @Test
+    public void rejectsNullPrimaryKeyInNullablePhysicalColumn() throws Exception {
+        URI graph = create();
+        Path path = file("user/id/chunk0");
+        ColumnType type = ColumnType.of(ColumnType.Kind.INT64);
+        Schema schema =
+                new Schema(
+                        List.of(
+                                new Field("_graphArVertexIndex", type, false),
+                                new Field("id", type, true)));
+        replace(path, schema, List.of(List.of(0L, 1L), Arrays.asList(1L, null), List.of(2L, 3L)));
+        assertIssue(graph, Code.COLUMN_TYPE, path);
+    }
+
+    @Test
+    public void detectsMonotonicOffsetsPointingToWrongVertices() throws Exception {
+        URI graph = create();
+        Path offsets = file("follows/out/offset/chunk0");
+        replace(offsets, List.of(List.of(0L), List.of(0L), List.of(1L), List.of(2L)));
+        assertIssue(graph, Code.INVALID_OFFSET, file("follows/out/adj_list/part0/chunk0"));
+    }
+
+    @Test
     public void reportsMalformedMetadata() throws Exception {
         Path broken = file("broken.yml");
         Files.writeString(broken, "not: [valid");
@@ -249,6 +274,10 @@ public class DatasetValidatorTest {
             assertTrue(source.next());
             schema = source.batch().schema();
         }
+        replace(file, schema, rows);
+    }
+
+    private void replace(Path file, Schema schema, List<List<Long>> rows) throws IOException {
         writer.write(
                 new WriteRequest(file.toUri(), schema, WriteMode.OVERWRITE),
                 new BatchCursor() {

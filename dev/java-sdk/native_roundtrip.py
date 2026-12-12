@@ -15,7 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
-"""Check GraphAr metadata and Java Parquet output against the C++ bindings."""
+"""Check GraphAr metadata and Java CSV, ORC and Parquet output against the C++ bindings."""
 
 from collections import Counter
 from pathlib import Path
@@ -106,6 +106,26 @@ def verify_metadata(work):
         check_metadata(first)
 
 
+def verify_other_formats(work):
+    maven(
+        "maven-projects/pom.xml",
+        "-pl", "validator", "-am",
+        "-Dtest=FormatCompatibilityTest",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        f"-Dgraphar.interop.csv={work / 'csv'}",
+        f"-Dgraphar.interop.orc={work / 'orc'}",
+    )
+    for fmt in ("csv", "orc"):
+        original = GraphInfo.load(str(ROOT / "testing/ldbc_sample" / fmt / GRAPH))
+        written = GraphInfo.load(str(work / fmt / GRAPH))
+        assert written.is_validated()
+        assert vertices(written) == vertices(original)
+        expected = edges(original, AdjListType.ordered_by_source)
+        assert sum(expected.values()) == 6626
+        for layout in (AdjListType.ordered_by_source, AdjListType.ordered_by_dest):
+            assert edges(written, layout) == expected, (fmt, layout)
+
+
 def verify(work):
     original = GraphInfo.load(str(ROOT / "testing/ldbc_sample/parquet" / GRAPH))
     source = dump_metadata(original, work / "native")
@@ -137,3 +157,4 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         verify_metadata(Path(tmp))
         verify(Path(tmp))
+        verify_other_formats(Path(tmp))

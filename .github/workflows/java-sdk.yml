@@ -93,6 +93,9 @@ jobs:
           export JAVA_HOME=${JAVA_HOME_11_X64}
           mvn --no-transfer-progress -pl ${SDK_MODULES} -am clean install -Dspotless.check.skip=true
 
+      - name: Verify installed POMs, jars and notices
+        run: python3 dev/java-sdk/check_artifacts.py
+
       - name: Test the installed SDK outside the reactor
         working-directory: dev/java-sdk
         run: |
