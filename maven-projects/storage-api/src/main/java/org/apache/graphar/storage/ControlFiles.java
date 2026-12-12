@@ -17,24 +17,21 @@
  * under the License.
  */
 
-package org.apache.graphar.reader;
+package org.apache.graphar.storage;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Objects;
-import org.apache.graphar.storage.InputFile;
-import org.apache.graphar.storage.SeekableInput;
-import org.apache.graphar.storage.Storage;
 
-/** Reads the fixed-width little-endian INT64 control files prescribed by GraphAr. */
-final class ControlFileReader {
+/** Reads and writes the fixed-width little-endian INT64 control files prescribed by GraphAr. */
+public final class ControlFiles {
     private static final int INT64_BYTES = Long.BYTES;
 
-    private ControlFileReader() {}
+    private ControlFiles() {}
 
-    static long readNonNegativeLong(Storage storage, URI uri) throws IOException {
+    public static long readNonNegativeLong(Storage storage, URI uri) throws IOException {
         Objects.requireNonNull(storage, "Storage cannot be null.");
         Objects.requireNonNull(uri, "Control file URI cannot be null.");
         InputFile file = storage.inputFile(uri);
@@ -52,5 +49,15 @@ final class ControlFileReader {
                     "GraphAr control file value must be non-negative: " + uri);
         }
         return value;
+    }
+
+    /** Creates a new count file. A failed or repeated write must never replace existing data. */
+    public static void writeCount(Storage storage, URI uri, long count) throws IOException {
+        if (count < 0) throw new IllegalArgumentException("Negative count for " + uri);
+        ByteBuffer bytes = ByteBuffer.allocate(INT64_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.putLong(count).flip();
+        try (PositionOutput output = storage.outputFile(uri).create()) {
+            output.write(bytes);
+        }
     }
 }

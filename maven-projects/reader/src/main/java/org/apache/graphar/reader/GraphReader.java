@@ -21,14 +21,16 @@ package org.apache.graphar.reader;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.Collection;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import org.apache.graphar.info.GraphInfo;
 import org.apache.graphar.info.loader.GraphInfoLoader;
 import org.apache.graphar.io.PhysicalReader;
 import org.apache.graphar.storage.Storage;
 
 /**
- * Entry point for reading the topology and edge properties of a GraphAr dataset without JNI.
+ * Entry point for reading vertices, topology and edge properties of a GraphAr dataset without JNI.
  * Metadata comes from {@code graphar-info}, chunk arithmetic from {@code graphar-core}, GraphAr
  * control files from a {@link Storage}, and every data chunk from a format-specific {@link
  * PhysicalReader}.
@@ -86,6 +88,25 @@ public final class GraphReader {
      */
     public GraphInfo graphInfo() {
         return graphInfo;
+    }
+
+    /** Scans every declared property of a vertex type, in internal ID order. */
+    public VertexCursor scanVertices(String type) throws IOException {
+        return scanVertices(
+                type,
+                graphInfo.getVertexInfo(type).getPropertyGroups().stream()
+                        .flatMap(group -> group.getPropertyList().stream())
+                        .map(property -> property.getName())
+                        .collect(Collectors.toList()));
+    }
+
+    /**
+     * Scans selected vertex properties. An empty projection visits IDs without opening payloads.
+     */
+    public VertexCursor scanVertices(String type, Collection<String> properties)
+            throws IOException {
+        return new VertexCursor(
+                graphInfo.getVertexInfo(type), properties, datasetRoot, storage, physicalReader);
     }
 
     /**

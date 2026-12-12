@@ -42,11 +42,10 @@ public final class EdgeCursor implements AutoCloseable {
     private final EdgeInfo edgeInfo;
     private final URI datasetRoot;
     private final PhysicalReader physicalReader;
-    private final List<Segment> segments;
+    private final Segments segments;
     private final Long source;
     private final List<PropertySelection> selections;
     private final List<ReadReport> reports = new ArrayList<>();
-    private int segmentIndex;
     private AlignedRows rows;
     private GraphEdge current;
     private boolean closed;
@@ -55,13 +54,13 @@ public final class EdgeCursor implements AutoCloseable {
             EdgeInfo edgeInfo,
             URI datasetRoot,
             PhysicalReader physicalReader,
-            List<Segment> segments,
+            Segments segments,
             Long source,
             List<PropertySelection> selections) {
         this.edgeInfo = edgeInfo;
         this.datasetRoot = datasetRoot;
         this.physicalReader = physicalReader;
-        this.segments = List.copyOf(segments);
+        this.segments = segments;
         this.source = source;
         this.selections = selections;
     }
@@ -76,11 +75,12 @@ public final class EdgeCursor implements AutoCloseable {
         current = null;
         while (!closed) {
             if (rows == null) {
-                if (segmentIndex == segments.size()) {
+                Segment segment = segments.next();
+                if (segment == null) {
                     close();
                     return false;
                 }
-                rows = open(segments.get(segmentIndex++));
+                rows = open(segment);
                 continue;
             }
             if (!rows.next()) {
@@ -170,6 +170,10 @@ public final class EdgeCursor implements AutoCloseable {
                     "GraphAr " + kind + " IDs must be non-negative INT64 values.");
         }
         return (Long) value;
+    }
+
+    interface Segments {
+        Segment next() throws IOException;
     }
 
     static final class Segment {

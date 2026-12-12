@@ -1,0 +1,140 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+package org.apache.graphar.reader;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.net.URI;
+import java.util.*;
+import org.apache.graphar.info.VertexInfo;
+import org.apache.graphar.io.PhysicalReader;
+import org.apache.graphar.io.RowRange;
+import org.apache.graphar.storage.ControlFiles;
+import org.apache.graphar.storage.Storage;
+
+/**
+ * Streams one vertex type in internal ID order. Only the projected groups of the current chunk are
+ * open. Close the cursor when leaving a scan early.
+ */
+public final class VertexCursor implements Closeable {
+    private final VertexInfo info;
+    private final URI root;
+    private final PhysicalReader reader;
+    private final List<PropertySelection> selections;
+    private final long count;
+    private long nextId;
+    private AlignedRows rows;
+    private Map<String, Object> current;
+    private boolean closed;
+
+    VertexCursor(
+            VertexInfo info,
+            Collection<String> properties,
+            URI root,
+            Storage storage,
+            PhysicalReader reader)
+            throws IOException {
+        this.info = info;
+        this.root = root;
+        this.reader = reader;
+        this.selections = PropertySelection.select(info.getPropertyGroups(), properties);
+        if (info.getChunkSize() <= 0)
+            throw new IllegalArgumentException("Invalid vertex chunk size");
+        this.count =
+                ControlFiles.readNonNegativeLong(
+                        storage, root.resolve(info.getVerticesNumFileUri()));
+    }
+
+    /** Returns the declared number of vertices, including isolated vertices. */
+    public long vertexCount() {
+        return count;
+    }
+
+    /** Advances to the next vertex, closing exhausted property groups on chunk boundaries. */
+    public boolean next() throws IOException {
+        current = null;
+        if (closed) return false;
+        if (nextId == count || nextId % info.getChunkSize() == 0) {
+            if (rows != null) {
+                // One more advance checks for excess rows returned by a backend.
+                try (AlignedRows previous = rows) {
+                    rows = null;
+                    previous.next();
+                }
+            }
+            if (nextId == count) {
+                close();
+                return false;
+            }
+            if (!selections.isEmpty()) rows = openChunk();
+        }
+        if (rows != null && !rows.next()) throw new IOException("Missing vertex " + nextId);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int group = 0; group < selections.size(); group++) {
+            List<String> names = selections.get(group).names;
+            for (int column = 0; column < names.size(); column++) {
+                values.put(names.get(column), rows.value(group, column));
+            }
+        }
+        current = Collections.unmodifiableMap(values);
+        nextId++;
+        return true;
+    }
+
+    /** Returns the current internal ID, independent of any user-defined primary key. */
+    public long id() {
+        requireCurrent();
+        return nextId - 1;
+    }
+
+    /** Returns the selected values of this vertex, including nulls. */
+    public Map<String, Object> properties() {
+        requireCurrent();
+        return current;
+    }
+
+    private void requireCurrent() {
+        if (current == null)
+            throw new IllegalStateException("No current vertex. Call next() first.");
+    }
+
+    private AlignedRows openChunk() throws IOException {
+        long chunk = nextId / info.getChunkSize();
+        List<URI> uris = new ArrayList<>();
+        List<List<String>> columns = new ArrayList<>();
+        for (PropertySelection selection : selections) {
+            uris.add(root.resolve(info.getPropertyGroupChunkUri(selection.group, chunk)));
+            columns.add(selection.names);
+        }
+        long length = Math.min(count - nextId, info.getChunkSize());
+        return AlignedRows.open(reader, uris, columns, new RowRange(0, length), new ArrayList<>());
+    }
+
+    @Override
+    public void close() throws IOException {
+        closed = true;
+        current = null;
+        if (rows != null) {
+            AlignedRows open = rows;
+            rows = null;
+            open.close();
+        }
+    }
+}
