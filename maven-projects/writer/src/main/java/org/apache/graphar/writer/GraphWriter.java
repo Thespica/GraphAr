@@ -70,6 +70,22 @@ public final class GraphWriter {
     private final Map<String, Long> edges = new LinkedHashMap<>();
     private boolean closed;
 
+    /** Creates a dataset using a physical writer which declares its GraphAr file type. */
+    public GraphWriter(GraphInfo schema, URI directory, Storage storage, PhysicalWriter writer)
+            throws IOException {
+        this(
+                schema,
+                directory,
+                storage,
+                writer.formatName()
+                        .map(FileType::fromString)
+                        .orElseThrow(
+                                () ->
+                                        new IllegalArgumentException(
+                                                "Specify a file type for this writer")),
+                writer);
+    }
+
     /**
      * Uses the vertex and edge definitions of a schema. The output directory replaces the old graph
      * prefix. Chunk sizes, file format and adjacency layouts come from the schema.
@@ -85,9 +101,17 @@ public final class GraphWriter {
             throws IOException {
         this.storage = Objects.requireNonNull(storage);
         this.root = OutputLayout.directory(directory);
+        Objects.requireNonNull(writer)
+                .formatName()
+                .ifPresent(
+                        name -> {
+                            if (!name.equals(format.toString()))
+                                throw new IllegalArgumentException(
+                                        "Writer produces " + name + " but requested " + format);
+                        });
         this.graph = OutputLayout.prepare(schema, format);
         this.graphUri = root.resolve(graph.getName() + ".graph.yml");
-        this.chunks = new ChunkWriter(root, Objects.requireNonNull(writer));
+        this.chunks = new ChunkWriter(root, writer);
         if (storage.exists(graphUri)) throw new IOException("Graph already exists: " + graphUri);
     }
 

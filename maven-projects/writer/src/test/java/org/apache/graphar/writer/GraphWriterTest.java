@@ -272,12 +272,33 @@ public class GraphWriterTest {
     @Test
     public void rejectsUnsafePrefixesBeforeWriting() {
         for (String prefix :
-                List.of("/abs/", "../outside/", "a/%2e%2e/b", "file:///outside/", "//host/a/")) {
+                List.of(
+                        "/abs/",
+                        "../outside/",
+                        "a/%2e%2e/b",
+                        "a%2Fb/",
+                        "file:///outside/",
+                        "//host/a/")) {
             assertThrows(
                     IllegalArgumentException.class,
                     () -> writer(schema(prefix, AdjListType.ordered_by_source)));
         }
         assertEquals(0, folder.getRoot().list().length);
+    }
+
+    @Test
+    public void refusesToOverwriteAnExistingChunk() throws Exception {
+        GraphInfo graph = schema("vertex/user/", AdjListType.ordered_by_source);
+        java.nio.file.Path path = folder.getRoot().toPath().resolve("vertex/user/id/chunk0");
+        java.nio.file.Files.createDirectories(path.getParent());
+        java.nio.file.Files.writeString(path, "original");
+        GraphWriter writer =
+                new GraphWriter(graph, directory(), storage, new ParquetPhysicalWriter(storage));
+        assertThrows(
+                IOException.class, () -> writer.writeVertices("user", List.of(Map.of("id", 1L))));
+        assertEquals("original", java.nio.file.Files.readString(path));
+        assertThrows(IllegalStateException.class, writer::finish);
+        assertFalse(storage.exists(directory().resolve("social.graph.yml")));
     }
 
     @Test
@@ -294,7 +315,7 @@ public class GraphWriterTest {
     }
 
     @Test
-    public void refusesMissingPrimaryKeyAndExistingChunks() throws Exception {
+    public void refusesMissingPrimaryKey() throws Exception {
         GraphInfo schema = schema("vertex/user/", AdjListType.ordered_by_source);
         GraphWriter writer = writer(schema);
         assertThrows(

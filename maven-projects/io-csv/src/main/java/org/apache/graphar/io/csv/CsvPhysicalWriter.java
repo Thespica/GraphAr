@@ -23,7 +23,9 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.Field;
@@ -44,36 +46,43 @@ public final class CsvPhysicalWriter implements PhysicalWriter {
     }
 
     @Override
+    public Optional<String> formatName() {
+        return Optional.of("csv");
+    }
+
+    @Override
     public void write(WriteRequest request, BatchCursor batches) throws IOException {
-        try (batches) {
-            if (request.mode() == WriteMode.APPEND)
-                throw new UnsupportedOperationException("CSV append is unsupported");
-            CsvPhysicalReader.check(request.schema());
-            OutputFile file = storage.outputFile(request.uri());
-            try (BufferedWriter out =
-                            new BufferedWriter(
-                                    new OutputStreamWriter(
-                                            StorageStreams.output(
-                                                    request.mode() == WriteMode.CREATE_NEW
-                                                            ? file.create()
-                                                            : file.createOrOverwrite()),
-                                            StandardCharsets.UTF_8));
-                    CSVPrinter printer = new CSVPrinter(out, CsvPhysicalReader.FORMAT)) {
-                for (Field field : request.schema().fields()) printer.print(field.name());
-                printer.println();
-                while (batches.next()) {
-                    RecordBatch batch = batches.batch();
-                    if (!request.schema().equals(batch.schema()))
-                        throw new IllegalArgumentException("CSV batch schema mismatch");
-                    for (int row = 0; row < batch.rowCount(); row++) {
-                        for (int column = 0; column < batch.columnCount(); column++) {
-                            Object value = batch.column(column).getObject(row);
-                            if (value == null && !batch.schema().fields().get(column).nullable())
-                                throw new IllegalArgumentException("Required field is null");
-                            printer.print(value);
-                        }
-                        printer.println();
+        if (request.mode() == WriteMode.APPEND)
+            throw new UnsupportedOperationException("CSV append is unsupported");
+        CsvPhysicalReader.check(request.schema());
+        OutputFile file = storage.outputFile(request.uri());
+        try (BufferedWriter out =
+                        new BufferedWriter(
+                                new OutputStreamWriter(
+                                        StorageStreams.output(
+                                                request.mode() == WriteMode.CREATE_NEW
+                                                        ? file.create()
+                                                        : file.createOrOverwrite()),
+                                        StandardCharsets.UTF_8));
+                CSVPrinter printer = new CSVPrinter(out, CsvPhysicalReader.FORMAT)) {
+            for (Field field : request.schema().fields()) printer.print(field.name());
+            printer.println();
+            while (batches.next()) {
+                RecordBatch batch = batches.batch();
+                if (!request.schema().equals(batch.schema()))
+                    throw new IllegalArgumentException("CSV batch schema mismatch");
+                for (int row = 0; row < batch.rowCount(); row++) {
+                    for (int column = 0; column < batch.columnCount(); column++) {
+                        Object value = batch.column(column).getObject(row);
+                        if (value == null && !batch.schema().fields().get(column).nullable())
+                            throw new IllegalArgumentException("Required field is null");
+                        if (value instanceof Instant
+                                && ((Instant) value).getNano() % 1_000_000 != 0)
+                            throw new IllegalArgumentException(
+                                    "Expected millisecond CSV timestamp");
+                        printer.print(value);
                     }
+                    printer.println();
                 }
             }
         }

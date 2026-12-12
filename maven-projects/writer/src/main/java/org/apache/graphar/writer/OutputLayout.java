@@ -115,6 +115,10 @@ final class OutputLayout {
             for (Property p : group) {
                 if (p.getName().isBlank() || p.getName().equals(GeneralParams.vertexIndexCol))
                     throw new IllegalArgumentException("Invalid property name: " + p.getName());
+                if (format == FileType.CSV
+                        && (p.getDataType().isList() || p.getCardinality() != Cardinality.SINGLE))
+                    throw new IllegalArgumentException(
+                            "CSV requires scalar properties: " + p.getName());
                 if (p.getCardinality() != Cardinality.SINGLE
                         && (!vertex || p.getDataType().isList()))
                     throw new IllegalArgumentException("Invalid cardinality for " + p.getName());
@@ -141,6 +145,7 @@ final class OutputLayout {
                 || path.getRawAuthority() != null
                 || path.getFragment() != null
                 || path.getQuery() != null
+                || path.getRawPath().matches("(?i).*%2f.*")
                 || path.getPath().startsWith("/")
                 || path.getPath().contains("\\")
                 || path.getPath().isBlank())

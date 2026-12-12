@@ -21,6 +21,7 @@ package org.apache.graphar.validator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URI;
@@ -54,6 +55,31 @@ import org.junit.rules.TemporaryFolder;
 public class FormatCompatibilityTest {
     @Rule public final TemporaryFolder temporary = new TemporaryFolder();
     private final LocalStorage storage = new LocalStorage();
+
+    @Test
+    public void rejectsWrongBackendBeforeCreatingFiles() throws Exception {
+        URI uri = Path.of("../../testing/ldbc_sample/csv/ldbc_sample.graph.yml").toUri();
+        GraphInfo schema =
+                GraphReader.open(uri, storage, new CsvPhysicalReader(storage)).graphInfo();
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new GraphWriter(
+                                schema,
+                                temporary.getRoot().toURI(),
+                                storage,
+                                FileType.CSV,
+                                new OrcPhysicalWriter(storage)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new GraphWriter(
+                                schema,
+                                temporary.getRoot().toURI(),
+                                storage,
+                                new OrcPhysicalWriter(storage)));
+        assertEquals(0, temporary.getRoot().list().length);
+    }
 
     @Test
     public void csv() throws Exception {

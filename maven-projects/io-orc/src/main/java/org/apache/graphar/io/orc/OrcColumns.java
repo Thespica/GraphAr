@@ -193,7 +193,11 @@ final class OrcColumns {
                 ((LongColumnVector) vector).vector[row] = ((LocalDate) value).toEpochDay();
                 break;
             case TIMESTAMP_MILLIS:
-                ((TimestampColumnVector) vector).set(row, Timestamp.from((Instant) value));
+                Instant timestamp = (Instant) value;
+                if (timestamp.getNano() % 1_000_000 != 0)
+                    throw new IllegalArgumentException(
+                            "Expected millisecond precision for " + field.name());
+                ((TimestampColumnVector) vector).set(row, Timestamp.from(timestamp));
                 break;
             case LIST:
                 ListColumnVector list = (ListColumnVector) vector;

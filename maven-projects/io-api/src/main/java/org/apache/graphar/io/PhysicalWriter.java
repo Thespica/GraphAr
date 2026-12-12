@@ -20,9 +20,15 @@
 package org.apache.graphar.io;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /** A format-specific writer behind the GraphAr physical IO boundary. */
 public interface PhysicalWriter {
-    /** Writes every batch from {@code batches} according to the immutable physical operation. */
+    /** The GraphAr file type of this backend, if it writes a single known format. */
+    default Optional<String> formatName() {
+        return Optional.empty();
+    }
+
+    /** Writes all batches. The caller owns the cursor and must close it even after a failure. */
     void write(WriteRequest request, BatchCursor batches) throws IOException;
 }

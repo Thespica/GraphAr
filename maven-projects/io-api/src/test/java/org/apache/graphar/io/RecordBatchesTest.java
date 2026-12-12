@@ -23,6 +23,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -49,6 +50,24 @@ public class RecordBatchesTest {
         assertTrue(batch.column(1).isNull(1));
         assertFalse(batch.column(0).isNull(1));
         assertEquals(SCHEMA.fields().get(1), batch.column(1).field());
+    }
+
+    @Test
+    public void rejectsSubMillisecondTimestampsRatherThanTruncating() {
+        Schema schema =
+                new Schema(
+                        List.of(
+                                new Field(
+                                        "at",
+                                        ColumnType.of(ColumnType.Kind.TIMESTAMP_MILLIS),
+                                        false)));
+        Instant beforeEpoch = Instant.ofEpochMilli(-1);
+        assertEquals(
+                beforeEpoch,
+                RecordBatches.ofRows(schema, List.of(List.of(beforeEpoch))).column(0).getObject(0));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RecordBatches.ofRows(schema, List.of(List.of(beforeEpoch.plusNanos(1)))));
     }
 
     @Test

@@ -134,7 +134,11 @@ public final class ObjectValueVector implements ValueVector {
             case DATE:
                 return require(value, column, index, type, LocalDate.class);
             case TIMESTAMP_MILLIS:
-                return require(value, column, index, type, Instant.class);
+                Instant timestamp = require(value, column, index, type, Instant.class);
+                if (timestamp.getNano() % 1_000_000 != 0)
+                    throw new IllegalArgumentException(
+                            "Expected millisecond precision for " + column);
+                return timestamp;
             case LIST:
                 return list(type, require(value, column, index, type, List.class), column, index);
             default:

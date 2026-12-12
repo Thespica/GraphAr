@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.ColumnType;
 import org.apache.graphar.io.Field;
@@ -46,7 +47,7 @@ import org.apache.parquet.schema.PrimitiveType;
 import org.apache.parquet.schema.Type;
 import org.apache.parquet.schema.Types;
 
-/** A storage-backed writer for flat, primitive Parquet batches. */
+/** A storage-backed writer for primitive and LIST Parquet batches. */
 public final class ParquetPhysicalWriter implements PhysicalWriter {
     private static final int INDEXED_PAGE_ROW_COUNT = 1024;
 
@@ -75,6 +76,11 @@ public final class ParquetPhysicalWriter implements PhysicalWriter {
     }
 
     @Override
+    public Optional<String> formatName() {
+        return Optional.of("parquet");
+    }
+
+    @Override
     public void write(WriteRequest request, BatchCursor batches) throws IOException {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(batches, "batches");
@@ -96,8 +102,6 @@ public final class ParquetPhysicalWriter implements PhysicalWriter {
                     writer.write(toGroup(groups, request.schema(), batch, rowIndex));
                 }
             }
-        } finally {
-            batches.close();
         }
     }
 
@@ -252,7 +256,11 @@ public final class ParquetPhysicalWriter implements PhysicalWriter {
                         name, Math.toIntExact(require(value, LocalDate.class, name).toEpochDay()));
                 return;
             case TIMESTAMP_MILLIS:
-                group.add(name, require(value, Instant.class, name).toEpochMilli());
+                Instant timestamp = require(value, Instant.class, name);
+                if (timestamp.getNano() % 1_000_000 != 0)
+                    throw new IllegalArgumentException(
+                            "Expected millisecond precision for " + name);
+                group.add(name, timestamp.toEpochMilli());
                 return;
             case LIST:
                 addList(group, field, value);

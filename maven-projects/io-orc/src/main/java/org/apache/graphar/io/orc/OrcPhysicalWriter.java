@@ -21,6 +21,7 @@ package org.apache.graphar.io.orc;
 
 import java.io.IOException;
 import java.util.Objects;
+import java.util.Optional;
 import org.apache.graphar.io.BatchCursor;
 import org.apache.graphar.io.PhysicalWriter;
 import org.apache.graphar.io.RecordBatch;
@@ -41,40 +42,43 @@ public final class OrcPhysicalWriter implements PhysicalWriter {
     }
 
     @Override
+    public Optional<String> formatName() {
+        return Optional.of("orc");
+    }
+
+    @Override
     public void write(WriteRequest request, BatchCursor batches) throws IOException {
-        try (batches) {
-            if (request.mode() == WriteMode.APPEND)
-                throw new UnsupportedOperationException("ORC append is unsupported");
-            OrcStorage fs = new OrcStorage(storage, request.uri());
-            TypeDescription schema = OrcColumns.schema(request.schema());
-            OrcFile.WriterOptions options =
-                    OrcFile.writerOptions(fs.getConf())
-                            .fileSystem(fs)
-                            .useUTCTimestamp(true)
-                            .overwrite(request.mode() == WriteMode.OVERWRITE)
-                            .setSchema(schema);
-            try (Writer writer = OrcFile.createWriter(OrcStorage.CHUNK, options)) {
-                VectorizedRowBatch rows = schema.createRowBatch();
-                while (batches.next()) {
-                    RecordBatch batch = batches.batch();
-                    if (!request.schema().equals(batch.schema()))
-                        throw new IllegalArgumentException("ORC batch schema mismatch");
-                    for (int i = 0; i < batch.rowCount(); i++) {
-                        for (int j = 0; j < batch.columnCount(); j++) {
-                            OrcColumns.put(
-                                    request.schema().fields().get(j),
-                                    rows.cols[j],
-                                    rows.size,
-                                    batch.column(j).getObject(i));
-                        }
-                        if (++rows.size == rows.getMaxSize()) {
-                            writer.addRowBatch(rows);
-                            rows.reset();
-                        }
+        if (request.mode() == WriteMode.APPEND)
+            throw new UnsupportedOperationException("ORC append is unsupported");
+        OrcStorage fs = new OrcStorage(storage, request.uri());
+        TypeDescription schema = OrcColumns.schema(request.schema());
+        OrcFile.WriterOptions options =
+                OrcFile.writerOptions(fs.getConf())
+                        .fileSystem(fs)
+                        .useUTCTimestamp(true)
+                        .overwrite(request.mode() == WriteMode.OVERWRITE)
+                        .setSchema(schema);
+        try (Writer writer = OrcFile.createWriter(OrcStorage.CHUNK, options)) {
+            VectorizedRowBatch rows = schema.createRowBatch();
+            while (batches.next()) {
+                RecordBatch batch = batches.batch();
+                if (!request.schema().equals(batch.schema()))
+                    throw new IllegalArgumentException("ORC batch schema mismatch");
+                for (int i = 0; i < batch.rowCount(); i++) {
+                    for (int j = 0; j < batch.columnCount(); j++) {
+                        OrcColumns.put(
+                                request.schema().fields().get(j),
+                                rows.cols[j],
+                                rows.size,
+                                batch.column(j).getObject(i));
+                    }
+                    if (++rows.size == rows.getMaxSize()) {
+                        writer.addRowBatch(rows);
+                        rows.reset();
                     }
                 }
-                if (rows.size > 0) writer.addRowBatch(rows);
             }
+            if (rows.size > 0) writer.addRowBatch(rows);
         }
     }
 }
