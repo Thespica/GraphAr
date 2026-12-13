@@ -21,6 +21,9 @@ package org.apache.graphar.info;
 
 import java.net.URI;
 import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -114,6 +117,38 @@ public class GraphInfoSaverTest extends BaseFileSystemTest {
         GraphYamlLoader = new Yaml(new Constructor(GraphYaml.class, new LoaderOptions()));
         graphYaml = GraphYamlLoader.load(dumpTestGraphInfoString);
         Assert.assertEquals("personInfo.vertex.yaml", graphYaml.getVertices().get(0));
+    }
+
+    @Test
+    public void copyGraphPreservesRelativeVertexAndEdgeFiles() throws Exception {
+        Path root = Path.of(testSaveDirectory).toAbsolutePath();
+        Path source = root.resolve("original/graph.yml");
+        Path target = root.resolve("copy/graph.yml");
+        URI vertexPath = URI.create("vertices/person.yml");
+        URI edgePath = URI.create("edges/knows.yml");
+        testGraphInfo.setStoreUri(testGraphInfo.getVertexInfos().get(0), vertexPath);
+        testGraphInfo.setStoreUri(testGraphInfo.getEdgeInfos().get(0), edgePath);
+        URI sourceUri = new URI(null, null, source.toString(), null);
+        URI targetUri = new URI(null, null, target.toString(), null);
+        graphInfoSaver.save(sourceUri, testGraphInfo);
+        Path vertex = source.getParent().resolve(vertexPath.getPath());
+        Path edge = source.getParent().resolve(edgePath.getPath());
+        // Comments disappear on serialization, making accidental rewrites observable.
+        Files.writeString(vertex, "\n# original vertex\n", StandardOpenOption.APPEND);
+        Files.writeString(edge, "\n# original edge\n", StandardOpenOption.APPEND);
+        String beforeVertex = Files.readString(vertex);
+        String beforeEdge = Files.readString(edge);
+
+        LocalFileSystemStringGraphInfoLoader loader = new LocalFileSystemStringGraphInfoLoader();
+        graphInfoSaver.save(targetUri, loader.loadGraphInfo(sourceUri));
+
+        Assert.assertEquals(beforeVertex, Files.readString(vertex));
+        Assert.assertEquals(beforeEdge, Files.readString(edge));
+        Assert.assertTrue(Files.isRegularFile(target.getParent().resolve(vertexPath.getPath())));
+        Assert.assertTrue(Files.isRegularFile(target.getParent().resolve(edgePath.getPath())));
+        GraphInfo copy = loader.loadGraphInfo(targetUri);
+        Assert.assertEquals(vertexPath, copy.getStoreUri(copy.getVertexInfos().get(0)));
+        Assert.assertEquals(edgePath, copy.getStoreUri(copy.getEdgeInfos().get(0)));
     }
 
     @Test
