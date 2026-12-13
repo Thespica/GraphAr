@@ -91,7 +91,7 @@ public class VertexInfo {
         }
 
         public VertexInfoBuilder labels(List<String> labels) {
-            this.labels = labels;
+            this.labels = labels == null ? null : new ArrayList<>(labels);
             return this;
         }
 
@@ -129,22 +129,9 @@ public class VertexInfo {
                 throw new IllegalArgumentException("Type cannot be null or empty");
             }
 
-            if (labels == null) {
-                labels = Collections.emptyList();
-            }
-
-            if (propertyGroups == null && propertyGroupsAsListTemp != null) {
-                propertyGroups = new PropertyGroups(propertyGroupsAsListTemp);
-            } else if (propertyGroupsAsListTemp != null) {
-                propertyGroups =
-                        propertyGroupsAsListTemp.stream()
-                                .map(propertyGroups::addPropertyGroupAsNew)
-                                .filter(Optional::isPresent)
-                                .map(Optional::get)
-                                .reduce((first, second) -> second)
-                                .orElse(new PropertyGroups(new ArrayList<>()));
-            }
-
+            List<PropertyGroup> groups = new ArrayList<>();
+            if (propertyGroups != null) groups.addAll(propertyGroups.getPropertyGroupList());
+            if (propertyGroupsAsListTemp != null) groups.addAll(propertyGroupsAsListTemp);
             if (chunkSize < 0) {
                 throw new IllegalArgumentException("Chunk size cannot be negative: " + chunkSize);
             }
@@ -152,17 +139,8 @@ public class VertexInfo {
                 throw new IllegalArgumentException("Base URI cannot be null");
             }
 
-            return new VertexInfo(this);
+            return new VertexInfo(type, chunkSize, groups, labels, baseUri, version);
         }
-    }
-
-    private VertexInfo(VertexInfoBuilder builder) {
-        this.type = builder.type;
-        this.chunkSize = builder.chunkSize;
-        this.labels = builder.labels;
-        this.propertyGroups = builder.propertyGroups;
-        this.baseUri = builder.baseUri;
-        this.version = builder.version;
     }
 
     public VertexInfo(

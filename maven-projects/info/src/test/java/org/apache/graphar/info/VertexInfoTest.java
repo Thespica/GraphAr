@@ -167,4 +167,31 @@ public class VertexInfoTest {
                         "gar/v1");
         Assert.assertFalse(invalidPropertyGroupVertexInfo.isValidated());
     }
+
+    @Test
+    public void builderKeepsAllGroupsAcrossBuilds() {
+        defaultBuilder.addPropertyGroup(TestUtil.pg1).addPropertyGroup(TestUtil.pg2);
+        List<PropertyGroup> expected = List.of(TestUtil.pg3, TestUtil.pg1, TestUtil.pg2);
+        Assert.assertEquals(expected, defaultBuilder.build().getPropertyGroups());
+        Assert.assertEquals(expected, defaultBuilder.build().getPropertyGroups());
+    }
+
+    @Test
+    public void builderAllowsTypesWithoutProperties() {
+        VertexInfo vertex =
+                VertexInfo.builder()
+                        .type("person")
+                        .baseUri("person/")
+                        .chunkSize(10)
+                        .version("gar/v1")
+                        .build();
+        Assert.assertTrue(vertex.getPropertyGroups().isEmpty());
+    }
+
+    @Test
+    public void builtLabelsAreIndependentOfLaterAdditions() {
+        VertexInfo first = defaultBuilder.addLabel("customer").build();
+        defaultBuilder.addLabel("supplier");
+        Assert.assertEquals(List.of("customer"), first.getLabels());
+    }
 }
